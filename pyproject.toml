@@ -1,0 +1,7 @@
+[project]
+name = "matura"
+version = "0.1.0"
+description = "Matura project in informatics at Kantonsschule Zug"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = []
