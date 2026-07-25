@@ -5,8 +5,12 @@ description = "Matura project in informatics at Kantonsschule Zug"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
-    "black>=26.3.1",
-    "litellm>=1.84.0",
     "pydantic>=2.13.4",
+    "pydantic-ai>=2.4.0",
     "pydantic-settings>=2.14.1",
+]
+
+[dependency-groups]
+dev = [
+    "black>=26.5.1",
 ]
