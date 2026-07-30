@@ -16,11 +16,27 @@
   font: "Times New Roman",
   size: 12pt,
 )
-// Make all figures use sans serif font
-#show figure: set text(font: "Arial", size: 9pt)
 // Set figure supplements to be abbreviations (IEEE standard)
 #show figure.where(kind: image): set figure(supplement: [Fig.])
 #show figure.where(kind: table): set figure(supplement: [Tab.])
+
+
+// -------------------------------------------------------------------
+// Formatting Settings
+// -------------------------------------------------------------------
+// Enable heading numbering
+#set heading(numbering: "1.1")
+
+#let sans_font = "Arial"
+// Make all figures use sans serif font
+#show figure: set text(font: sans_font, size: 9pt)
+// Make all code use JetBrains Mono NF
+#show raw: set text(font: "JetBrainsMono NF")
+
+// Abide by IEEE standards for list numbering
+#set enum(numbering: "1)a)i)")
+#set enum(indent: 10pt, body-indent: 9pt)
+#set list(indent: 10pt, body-indent: 9pt)
 
 // Justify align
 #set text(hyphenate: true)
@@ -30,13 +46,11 @@
 // #show link: underline
 #show link: set text(fill: rgb("1a56db"))
 
-// -------------------------------------------------------------------
-// List Settings
-// -------------------------------------------------------------------
-// Abide by IEEE standards
-#set enum(numbering: "1)a)i)")
-#set enum(indent: 10pt, body-indent: 9pt)
-#set list(indent: 10pt, body-indent: 9pt)
+// Small subtitle showing when something was done
+#let time_context(body) = {
+  set text(font: sans_font, size: 10pt, fill: rgb("444444"))
+  body
+}
 
 // -------------------------------------------------------------------
 // Page Settings
@@ -129,7 +143,9 @@
 // Content
 // -------------------------------------------------------------------
 
-= 14.05.26 - 17.05.26: Spec and Tech Stack
+= Spec and Tech Stack
+
+#time_context[14.05.2026 -- 17.05.2026]
 
 == Functional Specification
 
@@ -169,7 +185,9 @@ project that can be defined with a high degree of certainty already:
   integration with notifications and an app that is likely already present on the users'
   phone.
 
-== Next steps -- Setup & Tool Familiarity
+= Setup & Tool Familiarity
+
+#time_context[14.05.2026 -- 17.05.2026]
 
 I've set up a repository on Codeberg with a mirror on GitHub for visibility. I've also set
 up a project directory with the necessary dependencies, virtual environment etc. (using
@@ -192,7 +210,9 @@ mostly constitute small programs testing specific functionality of the component
 me to get to know the different functions in isolation first, saving time on documentation
 and debugging later.
 
-== Python Implementation
+= Python Implementation
+
+#time_context[14.05.2026 -- 17.05.2026]
 
 Agents should function as interchangeable and scalable nodes (as denoted in the org chart
 above) so that their actions/interactions can easily be isolated, documented and traced.
@@ -206,16 +226,17 @@ achieved using #link("https://github.com/pydantic/pydantic")[Pydantic] for data 
 that doesn't need any extra steps, just pure python. Pydantic models can also be passed to
 the structured output parameter of LiteLLM to ensure the output follows a specific schema.
 
-= 27.06.26: System Design and User Workflow
+= System Design and User Workflow
+
+#time_context[27.06.2026]
 
 I should anticipate the needs of the user when interacting with the AI system and build
 the orchestration system around intuitive interactions from the ground up. This ensures
 that the user has the right level of involvement in the development process of the
 product, shortening the time and effort spent between idea and finished product. Axel
-Ritterhaus's course on
-#link("https://www.udemy.com/course/design-thinking-with-ai/")[Udemy] has helped me refine
-the ideas and steps, even if I don't use AI for it, as it still provides a good reference
-for the process of getting to a viable product.
+Ritterhaus's course on Udemy @Rittershaus_DesignCourse has helped me refine the ideas and
+steps, even if I don't use AI for it, as it still provides a good reference for the
+process of getting to a viable product.
 
 == User expectations
 
@@ -229,7 +250,9 @@ question, the user should also be presented with 2-3 sensible suggestions of var
 scope, allowing the user to select pre-made answers or at least provide pointers for the
 possible direction of the custom answer.
 
-= Summer Holidays -- Week 1
+= Research & Experiments
+
+#time_context[Summer holidays -- Weeks 1 & 2]
 
 I've spent quite some time experimenting with LiteLLM, Pydantic AI and the tool calling
 abilities and structured output quality of various models. I've familiarised myself with
@@ -244,7 +267,9 @@ operating limits. While this could be mitigated using methods such as sandboxing
 would be beyond the scope of this project. Additionally, the usefulness of these agent
 systems tends to quickly decrease with sandboxing efforts (at least in my experience).
 
-= Summer Holidays -- Week 2
+= Implementation Planning
+
+#time_context[Summer holidays -- Week 3]
 
 == Inter-Agent Communication Protocol Selection
 
@@ -252,14 +277,166 @@ A vital component of any multi-agent-system (MAS) is the communication layer bet
 AI agents. For this, there are several established protocols that enable efficient and
 secure communication. After seeing what other people have said on the structure @Duan_A2A
 and security @Louck_Security compared across different communication protocols, I have
-decided to use Google's A2A protocol @Google_A2A for this project, as it is well-defined,
-provides support for structured management of agents (e.g. using Agent Cards @AgentCard)
-and it seems suited to the suite of libraries I'm currently using from a compatibility
-perspective. It also plays well with heterogeneous pools of AI agents (agents are hosted
-in different places with different tool sets, capabilities etc.), as will most likely be
-the case in this project.
+decided to use Google's Agent2Agent (A2A) protocol @Google_A2A for this project, as it is
+well-defined, provides support for structured management of agents (e.g. using Agent Cards
+@AgentCard) and it seems suited to the suite of libraries I'm currently using from a
+compatibility perspective. It also plays well with heterogeneous pools of AI agents
+(agents are hosted in different places with different tool sets, capabilities etc.), as
+will most likely be the case in this project.
+
+== Revision of Inter-Agent Communication System
+
+After some more research, it has become apparent that I didn't necessarily need the A2A
+protocol afterall. The specific purpose of the A2A protocol is to bridge gaps made by e.g.
+language barriers (if one agent is in golang, the other in python) or infrastructure
+(agents are hosted on different servers). Because I make all agents myself, they can use
+Pydantic AI's shared context pool and directly call each other in code. This avoids the
+overhead of HTTP for communication, serialising context for transfer via JSON as well as
+the FastAPI server that would have served the required elements for the A2A protocol, such
+as the AgentCards.
+
+As such, I will keep in mind the possibility of using A2A to facilitate the use of
+off-site agents, but will continue using local, direct communication in the initial system
+architecture.
+
+== Tool Implementation
+
+Since I'm not using the A2A protocol at this stage, all agent logic will be managed
+using the Pydantic AI library. A LiteLLM proxy server will handle the actual request
+routing, as defined in the following sub-chapters.
+
+=== Inference Management
+
+A LiteLLM Proxy Server will be used to manage the location of inference, fallback models
+as well as basic model settings. It acts as a router between the API call from the app and
+the API call to the actual inference provider. By sitting at this important point where
+all the information passes through, it can track token usage, costs and API errors in a
+unified way. Using a standalone proxy server also improves the clarity of the python code,
+with all requests going to the same place via an OpenAI API endpoint. This removes the
+need for the `LiteLLM` library in python code, allowing Pydantic AI to talk to a single
+OpenAI API endpoint serving all the models available.
+
+This system also simplifies project dependencies in the sense that I don't need the
+#link("https://github.com/mochow13/pydantic-ai-litellm/")[#box[`pydantic-ai-litellm`]]
+package that I previously used to bridge the gap between the LiteLLM SDK and the Pydantic
+AI library anymore.
+
+Using this setup, the full process from the initialisation to an agent response would look
+as following:
+
++ Initialisation of an `OpenAIModel` using Pydantic AI with the LiteLLM Proxy server as
+  the provider.
+
++ Initialisation of a Pydantic AI `Agent` using the `OpenAIModel` created above and any
+  system prompts, tool capabilities or other settings required by the agent.
+  #footnote[Note that model-specific settings such as Temperature or Top-K will be defined
+    by Pydantic as well, so that different agents can use the same LLM with different
+    settings.]
+
++ Request to the agent is sent (e.g. by the user).
+
++ Pydantic AI routes the request to the LiteLLM proxy server, using the `model_name` set
+  in `OpenAIModel`.
+
++ LiteLLM proxy server logs the token usage, costs etc. and routes the request to the
+  configured inference provider.
+
++ Should the need arise, the LiteLLM proxy server handles model fallback or retries.
+
++ The LiteLLM proxy server returns the result to Pydantic AI.
+
++ The model output can now be returned to the user, parsed by the program etc.
+
+=== Agent Definitions
+
+Pydantic AI will be used to create the agent, supply them with tools and manage structured
+output, validation etc. Pydantic has the added benefit of very strong and efficient type
+checking and validation, while requiring virtually no extra effort. As such, elements like
+tool call schemas, structured output classes and API calls / responses can be directly
+validated as soon as they are created / populated, avoiding errors further down the line,
+when tokens have potentiallly already been generated, resulting in extra costs for the end
+user as well as unneccesary time and resources spent on the server side.
+
+=== Inter-Agent Communication
+
+Agents will be able to call each other like any other tool, passing context via Pydantic
+AI's `RunContext` class. This removes the need to serialise conversation history and
+allows even for passing things like database connections between tool calls. The
+abstraction of agent prompts behind tool calls allows for easy switching out of tool
+logic. As such, a simple `get_weather()` tool employing a single API call could be
+exchanged with five agents aggregating different information sources; as long as the
+output schema remains unchanged, the tool caller will not see any difference.
+
+== LiteLLM Proxy Server Setup
+
+To set up the LiteLLM Proxy Server, I have deployed their
+#link("https://docs.litellm.ai/docs/proxy/docker_quick_start")[Docker container] on a
+preexisting Raspberry Pi 5 that houses various other personal projects and services. I
+have pointed the reverse proxy to the corresponding port via the URL
+#box[`https://litellm.sparleanu.net`], which is accessible in our home network as well as
+for devices connected to the family Tailscale network via custom TechnitiumDNS routing
+logic. The networking side of things will not be included in the repository (or the paper
+for that matter) as it varies from implementation to implementation and is not something
+the project directly depends on. If need be, the proxy server could also be hosted
+directly on the client device, though that would come with additional overhead.
+
+This setup lets the user provision an API key via the LiteLLM user interface and link any
+services that they have subscriptions / API keys / accounts for so that the app can query
+the available LLMs to use as models for the agents. Calls to the LLMs are then made via
+the OpenAI API endpoint provided by LiteLLM.
+
+
+= Implementation of Agents
+
+#time_context[Summer holidays -- Week 4]
+
+After much planning, I have finally implemented the first steps towards my project goal. I
+have finished setting up the LiteLLM proxy server and have a functioning testing program
+in which an agent gets initialised using the OpenAI API endpoint LiteLLM provides. The
+agent is equipped with a tool that calls a sub-agent, which in turn is equipped with an
+information gathering tool that produces a deterministic output.
+
+== First Agent Loop
+
+More concretely, the example situation I have set up is the following:
+
+- A storyteller agent is tasked with writing a story containing precise meteorological
+  measurements and is given access to a function with the signature
+  `ask_weather_agent(question: str) -> str`.
+- A weather agent is tasked with providing accurate (fictional) measurements for the
+  location requested by the caller. It doesn't know that it's another agent that supplies
+  the request. The weather agent has access to the `get_weather(location: str) -> str`
+  tool.
+
+The element of the "precise meteorological measurements" was chosen so that the
+storyteller agent must include specific, verifiable information in its output and doesn't
+skip asking the weather agent due to it hallucinating weather conditions. Furthermore, the
+precise tool otuput is printed to the console so that the meteorological conditions in the
+story can be cross-checked for compliance with what the tool outputted.
+
+== Proxy Server Diagnostics
+
+As all requests are routed via the LiteLLM proxy server, requests can be closely followed
+to trace tool calls, agents deferring tasks, costs etc. Using the logging functionality
+built into the LiteLLM proxy server, I can see a per-request table of LLM calls, their
+content as well as the LLM or tool response. This grants great insight into where prompts
+may be optimised, which information actually gets passed on and which tasks take the most
+time. Naturally, it's not ideal to save all interactions on the server (neither from a
+privacy perspective, nor considering the compute / space overhead). Nevertheless, it
+serves as a very helpful diagnostics tool when analysing request traces.
+
+== Reliability Considerations
+
+So far, these experiments have been done with Google's Gemma 4 model (dense; 31b
+parametres; hosted on Ollama Cloud) due to its speed, tool calling capabilities and cheap
+nature on cloud providers. Next steps would be to check the reliability across multiple
+tool calling tasks and different models so that any further harness elements can be
+refined before their first implementation, resulting in more efficient token usage. I have
+read an interesting blog post @ByteByteGo_HarnessOptimisation that details how OpenAI
+improves the efficiency of agentic AI tasks for OpenAI Codex. Some of these methods can't
+be influenced by the client application due to required access to the inference
+infrastructure directly, but other ideas could be implemented -- at least partially -- in
+this project as well.
 
 #pagebreak()
-= Bibliography
-
-#bibliography("bibliography.bib", style: "ieee", title: none)
+#bibliography("bibliography.bib", style: "ieee")
