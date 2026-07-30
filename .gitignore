@@ -11,3 +11,6 @@ wheels/
 
 # API keys etc.
 .env
+
+# Logs
+*.log
