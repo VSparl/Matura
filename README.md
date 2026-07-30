@@ -24,8 +24,3 @@ source ./.venv/bin/activate
 > This project is developed on a Linux system. Though it _should_ work as well
 > on Windows or MacOS, functionality on operating systems other than Linux
 > hasn't been tested.
-
-## Dependencies
-
-- Pydantic: data validation
-- LiteLLM: allows switching out where the inference is hosted
