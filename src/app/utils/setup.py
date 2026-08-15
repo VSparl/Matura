@@ -1,7 +1,7 @@
 """Setup file.
 
-This program sets up the things that ensure a stable environment accross testing programs.
-This includes logging, settings, API keys etc.
+This module sets up the environment variables and logger.
+Import `settings` for the env vars and `logger` for the logger.
 """
 
 import logging
@@ -19,8 +19,8 @@ class Settings(BaseSettings):
     conversion to the environment variables.
     """
 
-    # Source environment variables from the env file in this directory, ignoring
-    # extra defined variables.
+    # Source environment variables from the env file in the cwd the script was
+    # called from, ignoring extra defined variables.
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     # Pydantic secret strings ensure that the string is censored if it is ever shown
