@@ -1,0 +1,23 @@
+# This is an example config file for the LiteLLM Proyx Server. If you have
+# configured the .env file, this config contains everything you need for a basic
+# deploy. Here, you configure your models
+
+model_list:
+  - model_name: gemma4:31b  # What name LiteLLM should give to the model
+    litellm_params:
+      model: ollama/gemma4:31b  # What the model is called when querying the inference provider
+      api_base: https://ollama.com/  # API base of the inference provider
+      api_key: os.environ/OLLAMA_API_KEY  # Automatically gets `OLLAMA_API_KEY` from env vars
+
+  - model_name: nemotron-3-ultra
+    litellm_params:
+      model: ollama/nemotron-3-ultra
+      api_base: https://ollama.com/
+      api_key: os.environ/OLLAMA_API_KEY
+
+litellm_settings:
+  drop_params: true  # Ignore additional parametres unsupported by the inference provider
+
+general_settings:
+  store_prompts_in_spend_logs: true  # Enable logging of request/response data
+  maximum_spend_logs_retention_period: "2d"  # Delete logs older than 2 days
