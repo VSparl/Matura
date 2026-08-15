@@ -455,6 +455,17 @@ project grows and custom classes, functions, helpers and other wrapper-like
 implementations enter the namespace, a consistent naming convention/prefix will help keep
 self-implemented logic clearly distinguishable from third-party library components.
 
+= File-based Proxy Server Configuration
+
+Until now, the proxy server was configured using the web UI to e.g. add models. While this
+is more user-friendly (and the option for that still exists in the `docker-compose.yml`
+file), defining settings, models etc. in a file improves the structure of the setup. I
+have revised the compose file and I have moved the model definitons to the
+`data/config.yaml` file, which also contains instructions on how to set it up. This also
+lets me set flags such as `drop_params`, which means that parametres unsupported by the
+inference provider will be ignored (see below). I have also updated the documentation in
+the proxy server directory to reflect these changes.
+
 = First Agent Workflow
 
 #time_context[Summar holidays -- Week 6]
@@ -488,6 +499,20 @@ The proxy server is also configured to drop any additional model settings unsupp
 the inference provider, as the alternative would simply be throwing an HTTP error. This
 approach was chosen because the model settings with varying support across providers
 usually aren't vital to the content of the request itself.
+
+= Project Structure Revision
+
+As the project has grown a bit convoluted, I've decided to adopt the "src layout"
+@UserGuide_srcLayout so `uv` recognises the project as a package and imports work in a
+much smoother way. I've updated the `pyproject.toml` to use uv's native build backend
+@uv_BuildBackend. Now, `matura` is installed as a package so imports become e.g.
+`matura.core.setup` and running a specific workflow can be done in a neatly standardised
+way from the project root directory (same directory as the README) using a simple command
+following the project structure:
+
+```bash
+uv run python -m matura.workflows.debate
+```
 
 #pagebreak()
 #bibliography("bibliography.bib", style: "ieee")

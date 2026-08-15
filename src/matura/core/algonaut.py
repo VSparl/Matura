@@ -12,7 +12,8 @@ from pydantic_ai import Agent, AgentRunResult, ModelMessage, ModelSettings
 from pydantic_ai.exceptions import UnexpectedModelBehavior
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.litellm import LiteLLMProvider
-from utils.setup import logger, settings
+
+from matura.core.setup import logger, settings
 
 # Declare TypeVars matching Pydantic AI's Agent parameters
 Deps = TypeVar("Deps")

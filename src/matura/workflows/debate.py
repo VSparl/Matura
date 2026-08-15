@@ -1,7 +1,8 @@
 from pydantic import BaseModel, Field
 from pydantic_ai import RunUsage
-from utils.algonaut import Algonaut, AlgonautSettings
-from utils.setup import logger
+
+from src.matura.core.algonaut import Algonaut, AlgonautSettings
+from src.matura.core.setup import logger
 
 # ====================
 # Run configuration
@@ -31,7 +32,7 @@ class DebateAnswer(BaseModel):
 pro_agent: Algonaut[None, DebateAnswer] = Algonaut(
     AlgonautSettings(
         model_names=["gemma4:31b"],
-        system_prompt="./system_prompts/debate/pro.md",
+        system_prompt="./src/matura/prompts/debate/pro.md",
     ),
     output_type=DebateAnswer,
 )
@@ -39,7 +40,7 @@ pro_agent: Algonaut[None, DebateAnswer] = Algonaut(
 contra_agent: Algonaut[None, DebateAnswer] = Algonaut(
     AlgonautSettings(
         model_names=["gemma4:31b"],
-        system_prompt="./system_prompts/debate/contra.md",
+        system_prompt="./src/matura/prompts/debate/contra.md",
     ),
     output_type=DebateAnswer,
 )
@@ -47,7 +48,7 @@ contra_agent: Algonaut[None, DebateAnswer] = Algonaut(
 summariser_agent: Algonaut[None, str] = Algonaut(
     AlgonautSettings(
         model_names=["gemma4:31b"],
-        system_prompt="./system_prompts/debate/summarise.md",
+        system_prompt="./src/matura/prompts/debate/summarise.md",
     ),
 )
 
