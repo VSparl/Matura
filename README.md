@@ -14,9 +14,9 @@ You can install the required python version and dependencies using `uv`:
 
 ```bash
 # clone the repository
-git clone https://codeberg.org/VSparl/Matura.git ./Agentic-AI-Team
+git clone https://codeberg.org/VSparl/Matura.git ./Algonaut
 # set up the project
-cd ./Agentic-AI-Team && uv sync
+cd ./Algonaut && uv sync
 # activate the virtual environment
 source ./.venv/bin/activate
 ```
