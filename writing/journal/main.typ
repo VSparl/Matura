@@ -438,5 +438,56 @@ be influenced by the client application due to required access to the inference
 infrastructure directly, but other ideas could be implemented -- at least partially -- in
 this project as well.
 
+= Project Name
+
+#time_context[Summer holidays -- Week 5]
+
+I haven't done much this week, but I had a thought on the name of the system. I think
+"_Algonaut_" would be a good fit. The name is a play on the
+#link("https://en.wikipedia.org/wiki/Argonauts")[Argonauts] of Greek mythology, which were
+a group of specialists recruited by Jason to achieve a goal that would be impossible for a
+single person. This mirrors the intended architecture of this project: A "vessel" (the
+company) led by a "main hero" (the manager node) coordinating multiple specialised
+characters (the worker nodes) that each exhibit a specific skill- and toolset.
+
+Beyond the thematic fit, a clear name is useful for keeping the codebase clean. As the
+project grows and custom classes, functions, helpers and other wrapper-like
+implementations enter the namespace, a consistent naming convention/prefix will help keep
+self-implemented logic clearly distinguishable from third-party library components.
+
+= First Agent Workflow
+
+#time_context[Summar holidays -- Week 6]
+
+I've implemented the first agent loop that actually does something more useful than
+demonstrate function calling abilities. It's an orchestrator class that manages a debate
+between two agents on any topic. The implementation that stands now is a framework that I
+will keep using, as I've now implemented my own `Algonaut` class that wraps a Pydantic AI
+`Agent` and adds things such as automatic history management, retry handling fallback to
+"smarter" models, model reference caching and a cached class-level provider to mimise the
+amount of cocnnections that have to get created on each run. I've spent quite a bit of
+time on learning the intricacies of python type checking, since Pydantic heavily relies on
+type hints to infer structured output schemas, tool descriptions, function signatures etc.
+This means that I had to implement the generic types (which was a completely new topic to
+me) that Pydantic expects so that the `Algonaut` class behaves the way a correctly formed
+`pydantic_ai.Agent` would, just with the added custom features.
+
+== Retry Loop
+
+The largest addition to the existing features of Pydantic AI's `Agent` class is the
+expansion of the retry loop to include the escalation to more capable models should the
+currently selected LLM surpass the configured threshold of failed outputs. This means that
+a cheap instance of `gemma4:31b` (a small, self-hosted open weights model) could
+consecutively fail to call a tool with correctly formed arguments three times, so the
+`Algonaut` class automatically upgrades the request to `deepseek-v4-pro:preview` (large
+reasoning model hosted in the cloud). The models can be configured on a per-Algonaut basis
+by simply using their name as registered in the LiteLLM proxy server. This fallback
+"ladder" extends to an arbitrary number of LLMs and it doesn't matter if their inference
+provider differs, since all requests are router through the LiteLLM proxy server first.
+The proxy server is also configured to drop any additional model settings unsupported by
+the inference provider, as the alternative would simply be throwing an HTTP error. This
+approach was chosen because the model settings with varying support across providers
+usually aren't vital to the content of the request itself.
+
 #pagebreak()
 #bibliography("bibliography.bib", style: "ieee")
