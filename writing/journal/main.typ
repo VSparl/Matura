@@ -1,143 +1,11 @@
 // -------------------------------------------------------------------
-// Document Metadata
+// Imports & Setup
 // -------------------------------------------------------------------
-#set document(
-  title: [Process Journal -- Victor Sparleanu],
-  author: "Victor Spârleanu",
-  date: datetime.today(),
+#import "../style.typ": template, time_context
+
+#show: template.with(
+  label: "Process Journal",
 )
-
-// -------------------------------------------------------------------
-// Text Settings
-// -------------------------------------------------------------------
-#set text(
-  lang: "EN",
-  region: "GB",
-  font: "Times New Roman",
-  size: 12pt,
-)
-// Set figure supplements to be abbreviations (IEEE standard)
-#show figure.where(kind: image): set figure(supplement: [Fig.])
-#show figure.where(kind: table): set figure(supplement: [Tab.])
-
-
-// -------------------------------------------------------------------
-// Formatting Settings
-// -------------------------------------------------------------------
-// Enable heading numbering
-#set heading(numbering: "1.1")
-
-#let sans_font = "Arial"
-// Make all figures use sans serif font
-#show figure: set text(font: sans_font, size: 9pt)
-// Make all code use JetBrains Mono NF
-#show raw: set text(font: "JetBrainsMono NF")
-
-// Abide by IEEE standards for list numbering
-#set enum(numbering: "1)a)i)")
-#set enum(indent: 10pt, body-indent: 9pt)
-#set list(indent: 10pt, body-indent: 9pt)
-
-// Justify align
-#set text(hyphenate: true)
-#set par(justify: true)
-
-// Make links visible
-// #show link: underline
-#show link: set text(fill: rgb("1a56db"))
-
-// Small subtitle showing when something was done
-#let time_context(body) = {
-  set text(font: sans_font, size: 10pt, fill: rgb("444444"))
-  body
-}
-
-// -------------------------------------------------------------------
-// Page Settings
-// -------------------------------------------------------------------
-#let first_page = 3  // The first page to show headers and footers
-#set page(
-  paper: "a4",
-  margin: 2.5cm, // For PDF
-  // margin: (left: 3cm, right: 2.5cm, top: 2.5cm, bottom: 2.5cm),  // For print & staple
-  header: context {
-    if counter(page).get().first() >= first_page {
-      text(
-        size: 9pt,
-        fill: color.rgb(120, 120, 120),
-        grid(
-          align(left, context document.author.first()),
-          align(center)[Kantonsschule Zug],
-          align(right, context document.date.display("[day].[month].[year]")),
-
-          columns: (1fr, 1fr, 1fr),
-        ),
-      )
-    }
-  },
-  footer: context {
-    if counter(page).get().first() >= first_page {
-      align(
-        center,
-        text(
-          size: 9pt,
-          context counter(page).display("1"),
-          fill: color.rgb(120, 120, 120),
-        ),
-      )
-    }
-  },
-)
-
-// -------------------------------------------------------------------
-// Title Page
-// -------------------------------------------------------------------
-// Position title in top third of the page
-#v(5cm)
-
-// --- Title Section ---
-#align(center)[
-  #text(size: 16pt, fill: rgb("555555"))[Process Journal]
-
-  #v(1em)
-
-  // Main Title
-  #text(size: 24pt, weight: "bold", [When Bots Build the Product -- Process and Performance of Agentic AI Teams])
-
-  #v(1.5em)
-
-  // Subject & Date
-  #text(size: 14pt)[
-    Kantonsschule Zug, Informatics
-
-    #context document.date.display("[day].[month].[year]")
-  ]
-]
-
-// Push the metadata section further down
-#v(8cm)
-
-// --- Metadata Section ---
-#grid(
-  columns: (1fr, 1fr),
-  align: (right, left),
-  column-gutter: 2em,
-  row-gutter: 1.2em,
-
-  // TODO Should I write "Author" or "Student"?
-  [*Author*], context document.author.first(),
-  // TODO Do I need to add anything to Mr. Jenni's Name?
-  [*Supervisor*], [Thomas Jenni],
-  [*Language Expert*], [Dr. Phil. Urban Zihlmann, MPhil],
-)
-
-#pagebreak()
-
-// -------------------------------------------------------------------
-// Table of Contents
-// -------------------------------------------------------------------
-#outline()
-#pagebreak()
 
 // -------------------------------------------------------------------
 // Content
@@ -443,7 +311,7 @@ this project as well.
 #time_context[Summer holidays -- Week 5]
 
 I haven't done much this week, but I had a thought on the name of the system. I think
-"_Algonaut_" would be a good fit. The name is a play on the
+_"Algonaut"_ would be a good fit. The name is a play on the
 #link("https://en.wikipedia.org/wiki/Argonauts")[Argonauts] of Greek mythology, which were
 a group of specialists recruited by Jason to achieve a goal that would be impossible for a
 single person. This mirrors the intended architecture of this project: A "vessel" (the
@@ -514,5 +382,175 @@ following the project structure:
 uv run python -m matura.workflows.debate
 ```
 
+= Tools
+
+Now that the core structure of the project stands, I can move on to creating the tools the
+agents have access to. The most important tools that would certainly need to be
+implemented are:
+
+- file system access (read & write)
+- code/command execution (includes reading produced output)
+- web search (documentation access)
+
+I saw Pydantic AI includes a web search tool, however I'm not sure if it's suited to my
+needs. I will consider the option of using that though.
+
+== Security
+
+For the interactions with the host system, the optimal approach would be to have some kind
+of sandbox for the code and commands to run inside. While security is not a focus of this
+project, sandboxing the LLM's shell calls would also aid in protecting my own dev
+environment. I have seen projects that claim to be an LLM sandbox, but I haven't looked at
+them too in-depth yet. I think I will set up the tool calls and system interactions first,
+and see how/if I will implement the security measures afterwards.
+
+== Implementation
+
+I stumbled upon a publication on AI agents in finance and whether they can act as CFOs in
+dynamic environments, planning long-range tasks and keeping a steady track @Han_CFOAgent.
+While the results of the study didn't show a satisfactory status quo for AI agents in
+finance, they did open-source the code used for the project @AgentCFORepo. The code there
+seems quite nicely structured and well-documented, meaning I can fast-forward my
+experimentation and iteration process by basing it upon the structure that has been
+already tested by Han et al. They didn't use Pydantic AI as their base framework, but the
+core concept, Pydantic models and logic remains similar.
+
+Upon closer inspection, Pydantic AI already seems to have quite a useful system of basic
+tools. This includes things like file access, command execution, chained tool calls to
+avoid using multiple LLM requests for deterministic outputs etc. This certainly eases the
+load on the python-specific implementation side of things and leaves more freedom (and
+more importantly -- time) for higher-level things that would make this project different
+from something like Claude Code or OpenCode. As such, I will use the tools exposed by the
+Pydantic AI harness to avoid having to reinvent a more inefficient version of the wheel,
+since the Pydantic tools already integrate nicely with my existing framework.
+
+= Agent Orchestration
+
+#time_context[23.08.2026]
+
+As I'm now using the tooling provided by Pydantic AI in order to be able to relocate more
+resources to the parts that are actually relevant, as opposed to creating a filesystem
+sandbox myself (which would also be an interesting project, but it's not the primary
+purpose of what I'm trying to achieve). As such, I can now look into higher-level
+structures, the first and most important being teams.
+
+== Teams
+
+Since a company does more than simply churn out code, it would make sense to have a
+hierarchical structure, similar to the one defined in @org-chart a long time ago. Now, I
+can finally start to bring together the isolated `Algonaut` instances into a system that
+manages communication and delegation of tasks in a more structured manner.
+
+Each team will have one team lead, tasked with the communication with other teams and the
+CEO as well as the assignment of tasks within the team that agent is leading.
+
+=== Coding <coding-team>
+
+The coding team may be structured as following:
+
+*Tech Lead*
+/ Tasks:
+- Communication with other teams
+- Task delegation within team
+- Review of final per-task result
+
+/ Tools:
+- `ask_member()`: Synchronous question to team member demanding answer
+- `send_to_member()`: Asynchronous request / task delegation to team member
+- `broadcast_in_team()`: Like `send_to_member` but for the entire team
+- `broadcast_in_company()`: Like `send_to_member` but for all other team leads
+- `send_to_team()`: Like `send_to_member` but for interacting with another team lead
+- Read-only file system access for deeper understanding of changes and structures
+
+*Developer*
+/ Tasks:
+- Implementation of the actual code changes
+
+/ Tools:
+- Read/write access to file system
+- Sandboxed shell execution
+- Run tests _(to avoid back-and-forth with QA for simple test runs)_
+- `ask_member()`
+- `send_to_member()`
+
+*Code Reviewer / QA*
+/ Tasks:
+- Find bugs
+- Uncover edge cases
+- Code quality assessment
+- Run tests
+
+/ Tools:
+- Read-only file system access
+- Diff tools
+- Testing tools
+- `request_change()`: Explain required changes one specific change at a time
+- `ask_member()`
+- `send_to_member()`
+
+The flow of a request could look like this:
+
++ External request to team lead
++ Team lead breaks down/analyses the task
++ Assigns implementation to developer
++ Developer writes code (in sandbox)
++ Reviewer reports issues/bugs/edge cases
++ Developer fixes issues
++ Reviewer runs tests, confirms quality
++ Team lead summarises the result and passes it back to whoever sent the initial request
+
+=== Market Research
+
+A potential structure of the market research team:
+
+*Research Lead*
+/ Tasks:
+- Receive question
+- Delegate research tasks
+- Write final report / respond to requests
+
+/ Tools:
+- Communication tools _(see @coding-team)_
+- File system access#footnote[In separate directory sandbox from the code]
+
+*Data Gatherer*
+/ Tasks:
+- Search for information on the provided topic
+- Simply provide information, don't write any reports
+
+/ Tools:
+- Web search using DuckDuckGo
+- News search
+- Targeted API access _(e.g. something like Google Trends)_
+
+*Data Analyst*
+/ Tasks:
+- Aggregate, process and summarise data
+- Create charts/tables if required
+- Write a structured report that can be delivered as-is
+
+/ Tools:
+- Python shell access using Pydantic AI's Code Mode @PydanticAI_CodeMode
+- File system access
+
+For the news sources of the data gatherer specifically, it may be useful to extend the web
+search capabilities using something like #link("https://you.com/")[you.com], which already
+filters and cleans the data in such a way that AI agents have an easier time digesting it.
+I have to look into what the free tier supports, as I don't want to include any paid
+dependencies into the project.
+
+== Communication
+
+As the workload and complexity of the project grows, the agents will need reliable ways to
+send messages to each other without keeping every single interaction and tool call in the
+agent's conversation history. As outlined above, this will result in multiple different
+types of messages that each agent can send. The messages will differ in several points:
+
++ *execution type*: synchronous or asynchronous
++ *message receiver(s)*: tool call, another agent, or multiple agents
++ *severity*: block until answer received, continue processing but demand an answer, or
+  simply send the request without requiring an answer
+
 #pagebreak()
 #bibliography("bibliography.bib", style: "ieee")
+

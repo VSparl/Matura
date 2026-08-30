@@ -12,8 +12,9 @@ bib:
 		echo "No changes have been made to bibliography.bib"; \
 	else \
 		mv -f bibliography.bib.tmp bibliography.bib; \
+		echo "Bibliography updated."; \
 	fi
 
 pdf:
-	@# Build PDF file
-	@typst compile main.typ journal.pdf
+	@# Build PDF file using `..` as root so `style.typ` can be accessed
+	@typst compile --root .. main.typ journal.pdf
