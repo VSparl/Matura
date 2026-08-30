@@ -11,6 +11,31 @@
   body
 }
 
+// Function to highlight expressions that I will need to change in the text
+// Call with or without a description:
+// #expression("details in footnote")[content]
+// #expression[just the content]
+#let expression(..args) = {
+  let pos = args.pos()
+  let details = ""
+  let body = none
+
+  // Check how many arguments were provided
+  if pos.len() == 1 {
+    body = pos.first()
+  } else if pos.len() == 2 {
+    details = pos.at(0)
+    body = pos.at(1)
+  }
+
+  set text(fill: red)
+  highlight(fill: yellow, radius: 2.5pt, extent: 2.5pt, body)
+
+  if details != "" {
+    footnote(details)
+  }
+}
+
 // Apply shared rules and render title page, TOC and document body
 #let template(
   title: [When Bots Build the Product -- Process and Performance of Agentic AI Teams],
