@@ -18,3 +18,8 @@ bib:
 pdf:
 	@# Build PDF file using `..` as root so `style.typ` can be accessed
 	@typst compile --root .. main.typ paper.pdf
+	@echo "PDF compiled."
+
+watch:
+	@# Enables typst watch for the file
+	@typst watch --root .. main.typ paper.pdf > /dev/null 2>&1

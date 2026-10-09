@@ -29,7 +29,8 @@
   }
 
   set text(fill: red)
-  highlight(fill: yellow, radius: 2.5pt, extent: 2.5pt, body)
+  body
+  // highlight(fill: yellow, radius: 2.5pt, extent: 2.5pt, body)
 
   if details != "" {
     footnote(details)
@@ -44,7 +45,8 @@
   date: datetime.today(),
   institution: [Kantonsschule Zug, Informatics],
   supervisor: [Thomas Jenni],
-  language-expert: [Dr. Phil. Urban Zihlmann, MPhil],
+  language_expert: [Dr. Phil. Urban Zihlmann],
+  first_header_page: 3, // The first page to show headers and footers
   body,
 ) = {
   // -------------------------------------------------------------------
@@ -107,13 +109,12 @@
   // -------------------------------------------------------------------
   // Page Settings
   // -------------------------------------------------------------------
-  let first_page = 3 // The first page to show headers and footers
   set page(
     paper: "a4",
     margin: 2.5cm, // For PDF
     // margin: (left: 3cm, right: 2.5cm, top: 2.5cm, bottom: 2.5cm),  // For print & staple
     header: context {
-      if counter(page).get().first() >= first_page {
+      if counter(page).get().first() >= first_header_page {
         text(
           size: 9pt,
           fill: color.rgb(120, 120, 120),
@@ -128,7 +129,7 @@
       }
     },
     footer: context {
-      if counter(page).get().first() >= first_page {
+      if counter(page).get().first() >= first_header_page {
         align(
           center,
           text(
@@ -180,7 +181,7 @@
     [*Author*], context document.author.first(),
     // TODO Do I need to add anything to Mr. Jenni's Name?
     [*Supervisor*], [#supervisor],
-    [*Language Expert*], [#language-expert],
+    [*Language Expert*], [#language_expert],
   )
 
   pagebreak()
