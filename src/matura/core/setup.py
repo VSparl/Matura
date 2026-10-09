@@ -6,7 +6,7 @@ Import `settings` for the env vars and `logger` for the logger.
 
 import logging
 from sys import stdout
-from typing import Literal
+from typing import Literal, override
 
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -21,7 +21,7 @@ class Settings(BaseSettings):
 
     # Source environment variables from the env file in the project root,
     # ignoring extra defined variables.
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config: SettingsConfigDict = SettingsConfigDict(env_file=".env", extra="ignore")  # pyright: ignore[reportIncompatibleVariableOverride]
 
     # Pydantic secret strings ensure that the string is censored if it is ever shown
     LITELLM_API_KEY: SecretStr = SecretStr("litellm-placeholder")
@@ -32,6 +32,25 @@ class Settings(BaseSettings):
     LOG_PATH: str = ""  # Empty for no file logging
 
 
+class ColoredFormatter(logging.Formatter):
+    """Custom formatter to colour the logging severity marker."""
+
+    COLORS: dict[int, str] = {
+        logging.DEBUG: "\033[34m",  # Blue
+        logging.INFO: "\033[32m",  # Green
+        logging.WARNING: "\033[33m",  # Yellow
+        logging.ERROR: "\033[31m",  # Red
+        logging.CRITICAL: "\033[1;31m",  # Bold Red
+    }
+    RESET: str = "\033[0m"
+
+    @override
+    def format(self, record: logging.LogRecord) -> str:
+        color: str = self.COLORS.get(record.levelno, self.RESET)
+        log_text: str = super().format(record)
+        return f"{color}{log_text}{self.RESET}"
+
+
 # Instantiate & apply settings that will be imported by other modules
 settings = Settings()
 
@@ -39,7 +58,7 @@ settings = Settings()
 
 logger = logging.getLogger(__name__)
 logger.setLevel(settings.LOG_LEVEL)
-formatter = logging.Formatter(
+formatter = ColoredFormatter(
     "{asctime}.{msecs:.0f} | {levelname}: {message}",
     style="{",
     datefmt="%Y-%m-%d %H:%M:%S",
