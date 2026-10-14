@@ -19,14 +19,16 @@ from pydantic_ai import (
     AgentRunResult,
     ModelMessage,
     ModelResponse,
+    ModelRetry,
     ModelSettings,
     TextPart,
+    UnexpectedModelBehavior,
 )
-from pydantic_ai.exceptions import UnexpectedModelBehavior
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.litellm import LiteLLMProvider
 
 from matura.core.setup import logger, settings
+from matura.core.tasks import TaskStatus
 
 
 # ===========
@@ -79,7 +81,7 @@ def register_tools(instance: Any) -> None:
     for attr_name in dir(instance):  # Go through all class attributes
         attr = getattr(instance, attr_name)
         if callable(attr) and getattr(attr, "_is_tool", False):  # Check for function with "_is_tool" attribute
-            _ = algonaut.agent.tool_plain(attr)
+            _ = algonaut.agent.tool_plain(retries=3)(attr)  # Apply decorator with kwargs to function
             logger.debug("Registered tool %s to %s", attr.__name__, algonaut.id)
 
 
@@ -124,6 +126,10 @@ class Algonaut:
         self.inbox: Inbox = Inbox(self)
         self.current_context: list[ModelMessage] = []
         self._registry: Registry = Registry(self)
+
+        # Tasks
+        self.orchestrator: Any = None  # Typed as Any to prevent import loop
+        self.current_task_id: int | None = None
 
         # Agent config
         self.settings: AlgonautSettings = settings
@@ -228,7 +234,10 @@ class Algonaut:
     def send_mail(self, message: Message) -> str:
         """Send a message to the recipient's inbox."""
         message.sender_id = self.id  # Complete the sender ID of the message
-        recipient: Algonaut = self._registry.get_instance(message.recipient_id)
+        try:
+            recipient: Algonaut = self._registry.get_instance(message.recipient_id)
+        except ValueError as e:
+            raise ModelRetry("Function call failed. The provided ID could not be found in the registry.") from e
 
         recipient.inbox.add_message(message)
         self.inbox.add_message(message)
@@ -243,11 +252,16 @@ class Algonaut:
         Use the `check_inbox` tool to see your threads and their IDs before calling this tool.
         """
         logger.info("TOOL: %s requested the loading of thread %s", self.id, thread_id)
-        thread: Thread = self.inbox.get_thread(thread_id)
+        try:
+            thread: Thread = self.inbox.get_thread(thread_id)
+        except ThreadNotFoundError as e:
+            raise ModelRetry("Function call failed. The thread you requested could not be found.") from e
 
         if not thread.is_participant(self):
-            # Algonaut is not part of this conversation
-            raise ThreadNotAllowedError(f"{self.id} doesn't have permission to view thread {thread.id}")
+            # Algonaut is not part of this conversation -> re-prompt LLM
+            raise ModelRetry(
+                "Function call failed. You don't have permission to view this thread."
+            ) from ThreadNotAllowedError(f"{self.id} doesn't have permission to view thread {thread.id}")
 
         model_messages: list[ModelMessage] = [msg.to_model_message(self) for msg in thread]
         logger.debug("TOOL: Thread with id %s loaded", thread_id)
@@ -288,6 +302,62 @@ class Algonaut:
 
         return output
 
+    @mark_as_tool
+    def delegate_task(self, assignee_id: str, description: str) -> str:
+        """Create a subtask and assign it to another Algonaut. They will receive a mail with your task description."""
+        if self.orchestrator is None or self.current_task_id is None:
+            return "Cannot delegate outside of an active run."
+
+        try:
+            child = self.orchestrator.create_task(
+                parent_id=self.current_task_id,
+                assignee_id=assignee_id,
+                description=description,
+            )
+        except ValueError as e:
+            raise ModelRetry("You cannot delegate this task any further, you must complete it.") from e
+
+        # Reuse your existing inbox/thread machinery for the child's context.
+        message = Message(
+            recipient_id=assignee_id,
+            subject=f"Task #{child.id}",
+            content=description,
+        )
+        self.send_mail(message)
+        child.thread_id = message.thread_id
+
+        logger.info("TOOL: %s delegated task #%s to %s", self.id, child.id, assignee_id)
+        return f"Delegated task #{child.id} to {assignee_id}."
+
+    @mark_as_tool
+    def complete_task(self, summary: str) -> str:
+        """Mark the current task as done and report to the parent task.
+
+        Use the summary to briefly describe what was solved in this task,
+            what considerations arise and any other information you deem
+            useful. Be sure to keep your description short.
+        """
+        if self.orchestrator is None or self.current_task_id is None:
+            # Don't directly prompt a retry since it would be useless
+            return "Cannot complete a task outside of an active run."
+
+        task = self.orchestrator.tasks[self.current_task_id]
+        task.status = TaskStatus.DONE
+        task.result = summary
+
+        if task.parent_id is not None:
+            # Notify the agent who assigned the task
+            parent = self.orchestrator.tasks[task.parent_id]
+            self.send_mail(
+                Message(
+                    recipient_id=parent.assignee_id,
+                    subject=f"Task #{task.id} complete",
+                    content=summary,
+                )
+            )
+
+        return "Task marked as complete."
+
 
 class AlgonautSettings(BaseModel):
     """The settings to define an Algonaut instance.
@@ -320,6 +390,12 @@ class Registry:
     # All instances share the same internal registry
     registry: list[Algonaut] = []
 
+    @classmethod
+    def algonaut_by_id(cls, id: str) -> Algonaut:
+        """Return the Algonaut instance based in its ID, regardless of whether the
+        querier has access to that agent or not."""
+        return next(a for a in Registry.registry if a.id == id)
+
     def __init__(self, caller: Algonaut) -> None:
         self.querier: Algonaut = caller
         self.registry.append(self.querier)
@@ -346,7 +422,7 @@ class Registry:
             a
             for a in self.registry  # Check all agents in registry
             if not a.id == self.querier.id  # Don't contact self
-            #           (        same team         ) or (            both agents are team leads          )
+            #           (         same team        ) or (            both agents are team leads          )
             and (all or (a.team == self.querier.team or (self.querier.role == "lead" and a.role == "lead")))
         ]
 
@@ -524,8 +600,8 @@ class ThreadNotAllowedError(Exception):
     pass
 
 
-if __name__ == "__main__" and input("Create a sample agents and message? [Y/n]").lower() in ("y", ""):
-    # Use for interactive shell sessions
+# Use for interactive shell sessions
+if __name__ == "__main__" and input("Create sample agents? [Y/n]").lower() in ("y", ""):
     default_settings: AlgonautSettings = AlgonautSettings(
         model_names=["gemma4:31b"],
         system_prompt="You are a helpful assistant.",
@@ -550,10 +626,4 @@ if __name__ == "__main__" and input("Create a sample agents and message? [Y/n]")
     )
     logger.debug("Created a sample Algonaut under `b`")
 
-    # -------------
-    # Communication
-    # -------------
-    _ = a.run_sync("You are new in the company. Look around and introduce yourself.")
-    logger.debug("A sent the introductory email.")
-    _ = b.run_sync("Somebody new has just joined the company. You are their boss, show them the ropes.")
-    logger.debug("B has been prompted to reply.")
+    print("Agents `a` and `b` have been initialised.")

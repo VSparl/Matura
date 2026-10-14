@@ -551,6 +551,255 @@ types of messages that each agent can send. The messages will differ in several 
 + *severity*: block until answer received, continue processing but demand an answer, or
   simply send the request without requiring an answer
 
+= Team implementation
+#time_context[08.09.2026]
+
+I'm working on a `Team` class that structures the way algonauts communicate. It uses the
+message types outlined above to facilitate communication between agents. It looks pretty
+promising and I'm excited to see things finally come together, but it's hard to trace the
+specific steps a message takes just by looking at the LiteLLM call logs. This is because
+the call logs are ordered sequentially by the time they were called, meaning that all
+conversation threads converge into one unstructured log. As I work on the `Team`
+implementation, I may implement viewable transcripts for each agent so debugging is
+easier. As an example, it currently seems that some messages are consumend twice by the
+agent, resulting in unpredictable behaviour when it gets the same request twice but
+decides to do something different both times.
+
+#time_context[19.09.2026]
+
+I have spent quite some time on a convoluted system of messages being sent synchronously,
+then asynchronously, with the harness keeping track of all kinds of transcripts etc. but I
+have come to realise that this problem has already been solved: E-Mail. I don't really
+need much more than basic mail-like functionality, allowing agents to have different
+conversation threads that don't need to be in context all at the same time. As such, I
+have completely revised the way communication -- and really the entire concept of teams --
+work. So here we go again, from the beginning, outlining precisely how things will work:
+
+A Team consists of several Algonauts operating under a team lead. While the Algonauts have
+their specific tasks, the team lead is tasked with general management and communication
+with other teams. While the individual Algonauts do have the option of messaging Algonauts
+in other teams directly, such behaviour should be restricted to operations already vetted
+by the team lead in order to reduce chatter and token usage. Communication is _only_
+mail-based, as detailed in @comm-sys.
+
+== Registry
+
+Each Algonaut will be registered in a searchable registry so that members can look for
+other members by their team or description. Each agent has an ID in the format of
+`name@team` as well as a short job description. Any Algonaut can call the registry tool to
+receive information on the Algonauts it can contact.
+
+== Communication System<comm-sys>
+
+
+In short, every agent has a `send_mail()` tool and can reference the recipient using
+`name@team`. Each new thread creates a new JSON file with the conversation history that
+the agent can see using a `check_inbox()` tool, as well as an `load_thread()` and an
+`unload_thread()` tool so the LLM can manage its own context window.
+
+=== Message Structure
+
+The agent will have to supply the following information when sending a message, and
+_either_ the conversation ID _or_ a subject must be specified by the agent:
+
+- receiver _(using `name@team` notation)_
+- thread ID _(optional; to reply to existing threads)_
+- subject
+- content
+
+The following information is automatically applied by the `send_mail()` function:
+
+- sender
+- timestamp
+
+=== Persistence
+
+For persistence upon terminating the program or unloading a thread from context, a simple
+file-based approach should suffice, though a database would probably be much fancier and
+likely better suited for performance-oriented tasks. However, I don't think I will
+implement it since it would take quite some time to grow accustomed to the best practices
+surrounding the handling of such content streams when using a database. Using files, the
+following simple file structure is possible:
+
+#figure(
+  caption: "File structure for agent communication system",
+  kind: image,
+  supplement: "Fig.",
+)[
+  ```
+  threads
+  ├── team1
+  │   ├── algonaut1
+  │   │   └── thread1.json
+  │   └── algonaut2
+  │       ├── thread1.json
+  │       └── thread2.json
+  └── team2
+      └── algonaut1
+          └── thread1.json
+  ```
+]
+
+=== Implementation Difficulties
+
+#time_context[05.10.2026]
+
+There are several small hurdles along the way, especially regarding information that needs
+to live in multiple places at the same time. Currently, the system of creating and
+handling new threads poses the greatest difficulties, as IDs can't be duplicated (this
+issue has been easily resolved), but also the same thread can't have two different IDs for
+different agents. More concretely, this is what currently happens when an agent sends a
+message that creates a new thread:
+
+1. the receiver's inbox creates a new thread with a new ID for the message
+2. the sender's inbox reads what ID was assigned to the message in the receiver's inbox
+3. the new ID is assigned as the `thread_id` of the message
+4. the message with the newly set `thread_id` is passed to the inbox of the sender
+5. the sender's inbox sees the thread ID and tries to fetch the thread with that ID
+6. since it's a message that initiates a new thread, no thread is found and it throws an
+  error
+
+I have now made it so that the `add_message` function returns the `Thread` that was
+(potentially) created due to the new message, but this is a very fragile approach and
+still doesn't work. What I would need is for the `add_message` function to assign the
+correct ID to the message before passing it on to both inboxes, or for the inboxes to hold
+references to the same `Thread` object so that when the message ID in one of the inboxes
+is updated, it reflects in the other inbox as well.
+
+#time_context[08.10.2026]
+
+I have solved the issue by making the `Inbox.add_message` function idempotent. Now, the
+same message can't be duplicated inside of the same thread, so I can "add it twice", once
+for the sender and once for the recipient. This makes sure that no IDs need to be passed
+around and re-created in a way that would be very prone to errors. I also took this as a
+good time to write the first comprehensive unit testing suite this project has seen, since
+there are multiple moving parts in the communication system that each need to perform
+their own checks and validation. I did use AI for the boilerplate code (I was unfamiliar
+with the `unittest` library before), but adapted and completed the test cases from there.
+
+This surfaces another issue though: loading a thread means -- most of the time --
+duplicating a sizeable chunk of the context that is already present. I could manually weed
+out duplicates and redundant tool call responses to keep the history clean, but that seems
+like a relatively unreliable solution.
+
+= Overall Project Considerations
+
+#time_context[19.09.2026]
+
+Some things cannot -- and should not -- be done by an AI agent, such as provisioning API
+keys, paying for services or setting up physical infrastructure. Something worth
+considering may be an agent specialising in "human interaction", that guides the user in
+what they need to do to facilitate the element of the project that the AI consultancy
+needs.
+
+Regarding the paper, I think I should also include a section on how the system prompts
+were designed (as soon as I have them), as that is also a vital part of any MAS. I will
+keep the prompts relatively light-weight and take inspiration from `mini-SWE-agent`.
+@Yang_SWEAgent
+
+= Orchestration system
+
+#time_context[09.10.2026]
+
+Now that the E-Mail-like communication system is finally done, there is one thing missing
+that makes this collection of tool-equipped agents an actual _Multi-Agent-System_: The
+orchestration layer. Currently, agents can complete tasks and communicate with each
+other, but each step needs to be triggered manually (i.e. by a human). The next goal is to
+get the agents to trigger _each other_ instead of relying on a nudge from outside for
+every action they should take.
+
+For a useful system of agents, three elements need to be present:
+
++ *Task Model*: what there is to do, which state it is in, whom it was assigned etc.
++ *Event scheduler / queue*: determine which agent runs next
++ *Agent runner*: runs the actual API request and inspects the results; adding or
+  subtracting to/from the event queue
+
+These elements result in a relatively simple agent loop:
+
+#figure(
+  caption: "Pseudocode for the agent loop",
+  kind: image,
+  supplement: "Fig.",
+)[
+  ```pseudocode
+  while there are events:
+    event = queue.pop()
+    result = event.assigned_agent.run(event.task)
+    update task state based on result
+    queue.add(result.produced_events)
+  ```
+]
+
+== Task structure
+
+Currently, the LLMs would need to hold all tasks, their requirements, dependencies etc. in
+context and the structure relies on their remembering what happened. This is fairly
+unreliable as LLMs are prone to hallucinating, their context may get unexpectedly
+compressed or they may simply stray from their assigned task. As such, a `Task` model
+would separate the concern of keeping the "mission-critical information" in a
+deterministic and reproducible manner. This makes the current `Inbox`/`Thread` system the
+_transport layer_ for the task records.
+
+A `Task` will hold information about who it was assigned to (and by whom), its
+status#footnote[Example: `pending`, `in_progress`, `awaiting_review`, `done`, `failed` or
+  `blocked`], the `thread_id` of the conversation that this task resulted from, as well as
+the result of the task.
+
+When the user sends a message to the CEO, this creates a root task, from which all other
+tasks are delegated. As soon as the root task completes or all other tasks below are
+blocked, a turn has finished and the CEO can formulate a reply to the human.
+
+#figure(
+  caption: "Example Task Tree",
+  kind: image,
+  supplement: "Fig.",
+)[
+  ```
+  User request
+  └── CEO task (root)
+      ├── Engineering lead task
+      │   ├── Developer task (implement feature)
+      │   └── QA task (review feature)
+      └── Market research lead task
+          └── Analyst task
+  ```
+]
+
+#time_context[12.10.2026]
+
+The task structure is now implemented and it seems to work very nicely. Unit tests have
+also been written and pass, as well as a small testing workflow that actually calls the
+inference API and has the agents in a company introduce themselves to each other. There is
+still something weird going on with the function that creates/overwrites the agent
+history, so that will need to be fixed before moving on to more elaborate workflows.
+
+= Caching Viability Assessment
+
+As the volume of text that is processed by the inference provider grows, it would make
+sense to introduce prompt caching. There has been research on using prompt caching for
+long-range agentic tasks @Lumer_PromptCaching, but I'm not sure of the benefits yet since
+I will be frequently re-writing the LLM's conversation history as the agent loads and
+unloads threads from context. On the other hand, this may also be something to measure and
+graph in the paper.
+
+There is one issue though: As I'm currently using Ollama's cloud infrastructure as the
+inference backend, I have no access to the prompt caching statistics. They are confirmed
+to be using an internal KV cache for shared prompt prefixes, but they don't offer any
+endpoints to change that or to see the effectiveness of the caching. Other providers may
+show the statistics so I could look into getting e.g. an OpenAI API key for that test.
+
+Alternatively, I could also self-host a smaller dense model (`gemma4:12b` should fit with
+a reasonable context window) or a MoE#footnote[*M*\ixture *o*\f *E*\xperts (architecture):
+  allows a fraction of all parametres to activate for any given token, resulting in less
+  VRAM usage] model (I've previously gotten a Qwen coder model to work quite reliably) via
+`llama-server` or similar, where I would have full control over the model. This would also
+allow me to set custom parametres that I can be sure are actually implemented. While
+Pydantic AI does expose settings for more advanced parametres in their `Agent`
+configuration, it is still at the inference provider's discretion to actually accept and
+respect those parametres.
+
+
 #pagebreak()
 #bibliography("bibliography.bib", style: "ieee")
 

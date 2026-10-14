@@ -110,6 +110,23 @@
   file = {/home/sparl/Zotero/storage/GSHSQA9E/Louck et al. - 2025 - Security Analysis of Agentic AI Communication Protocols A Comparative Evaluation.pdf;/home/sparl/Zotero/storage/AFD98XVC/2511.html}
 }
 
+@online{Lumer_PromptCaching,
+  title = {Don't {{Break}} the {{Cache}}: {{An Evaluation}} of {{Prompt Caching}} for {{Long-Horizon Agentic Tasks}}},
+  shorttitle = {Don't {{Break}} the {{Cache}}},
+  author = {Lumer, Elias and Nizar, Faheem and Jangiti, Akshaya and Frank, Kevin and Gulati, Anmol and Phadate, Mandar and Subbiah, Vamse Kumar},
+  date = {2026-01-31},
+  eprint = {2601.06007},
+  eprinttype = {arXiv},
+  eprintclass = {cs.CL},
+  doi = {10.48550/arXiv.2601.06007},
+  url = {http://arxiv.org/abs/2601.06007},
+  urldate = {2026-10-12},
+  abstract = {Recent advancements in Large Language Model (LLM) agents have enabled complex multi-turn agentic tasks requiring extensive tool calling, where conversations can span dozens of API calls with increasingly large context windows. However, although major LLM providers offer prompt caching to reduce cost and latency, its benefits for agentic workloads remain underexplored in the research literature. To our knowledge, no prior work quantifies these cost savings or compares caching strategies for multi-turn agentic tasks. We present a comprehensive evaluation of prompt caching across three major LLM providers (OpenAI, Anthropic, and Google) and compare three caching strategies, including full context caching, system prompt only caching, and caching that excludes dynamic tool results. We evaluate on DeepResearch Bench, a multi-turn agentic benchmark where agents autonomously execute real-world web search tool calls to answer complex research questions, measuring both API cost and time to first token (TTFT) across over 500 agent sessions with 10,000-token system prompts. Our results demonstrate that prompt caching reduces API costs by 41-80\% and improves time to first token by 13-31\% across providers. We find that strategic prompt cache block control, such as placing dynamic content at the end of the system prompt, avoiding dynamic traditional function calling, and excluding dynamic tool results, provides more consistent benefits than naive full-context caching, which can paradoxically increase latency. An ablation study across prompt sizes (500-50,000 tokens) and tool call counts (3-50) demonstrates universal linear cost and TTFT benefits, after the provider caching token minimum, and reveal provider-specific strategy discrepancies across variants. We provide nuanced discussion and guidance for implementing prompt caching in production agentic systems.},
+  pubstate = {prepublished},
+  keywords = {Computer Science - Computation and Language},
+  file = {/home/sparl/Zotero/storage/ILF9AVD8/Lumer et al. - 2026 - Don't Break the Cache An Evaluation of Prompt Caching for Long-Horizon Agentic Tasks.pdf;/home/sparl/Zotero/storage/IXVYM92I/2601.html}
+}
+
 @online{PydanticAI_CodeMode,
   title = {Code {{Mode}}},
   url = {https://pydantic.dev/docs/ai/harness/code-mode/},
@@ -147,4 +164,21 @@
   url = {https://docs.astral.sh/uv/concepts/build-backend/},
   urldate = {2026-08-15},
   file = {/home/sparl/Zotero/storage/BRGWUE5P/build-backend.html}
+}
+
+@online{Yang_SWEAgent,
+  title = {{{SWE}}-Agent: {{Agent-Computer Interfaces Enable Automated Software Engineering}}},
+  shorttitle = {{{SWE}}-Agent},
+  author = {Yang, John and Jimenez, Carlos E. and Wettig, Alexander and Lieret, Kilian and Yao, Shunyu and Narasimhan, Karthik and Press, Ofir},
+  date = {2024-11-11},
+  eprint = {2405.15793},
+  eprinttype = {arXiv},
+  eprintclass = {cs.SE},
+  doi = {10.48550/arXiv.2405.15793},
+  url = {http://arxiv.org/abs/2405.15793},
+  urldate = {2026-09-19},
+  abstract = {Language model (LM) agents are increasingly being used to automate complicated tasks in digital environments. Just as humans benefit from powerful software applications, such as integrated development environments, for complex tasks like software engineering, we posit that LM agents represent a new category of end users with their own needs and abilities, and would benefit from specially-built interfaces to the software they use. We investigate how interface design affects the performance of language model agents. As a result of this exploration, we introduce SWE-agent: a system that facilitates LM agents to autonomously use computers to solve software engineering tasks. SWE-agent's custom agent-computer interface (ACI) significantly enhances an agent's ability to create and edit code files, navigate entire repositories, and execute tests and other programs. We evaluate SWE-agent on SWE-bench and HumanEvalFix, achieving state-of-the-art performance on both with a pass@1 rate of 12.5\% and 87.7\%, respectively, far exceeding the previous state-of-the-art achieved with non-interactive LMs. Finally, we provide insight on how the design of the ACI can impact agents' behavior and performance.},
+  pubstate = {prepublished},
+  keywords = {Computer Science - Artificial Intelligence,Computer Science - Computation and Language,Computer Science - Human-Computer Interaction,Computer Science - Machine Learning,Computer Science - Software Engineering},
+  file = {/home/sparl/Zotero/storage/EA4WYPYB/Yang et al. - 2024 - SWE-agent Agent-Computer Interfaces Enable Automated Software Engineering.pdf;/home/sparl/Zotero/storage/BR8VLF8Z/2405.html}
 }

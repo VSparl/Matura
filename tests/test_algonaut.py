@@ -4,6 +4,8 @@ These tests exercise the real tool methods (`index_algonauts`, `send_mail`,
 `check_inbox`, `load_thread`, `unload_thread`) and the `Inbox` / `Thread` /
 `Message` classes. They intentionally never call `Algonaut.run_sync`, so no
 LLM/model/API request is made.
+
+This file was written by AI and reviewed by a human.
 """
 
 from __future__ import annotations
@@ -11,7 +13,7 @@ from __future__ import annotations
 import unittest
 from typing import override
 
-from pydantic_ai import ModelMessage
+from pydantic_ai import ModelMessage, ModelRetry
 
 from matura.core.algonaut import (
     Algonaut,
@@ -20,8 +22,6 @@ from matura.core.algonaut import (
     Message,
     Registry,
     Thread,
-    ThreadNotAllowedError,
-    ThreadNotFoundError,
 )
 
 TEST_SETTINGS: AlgonautSettings = AlgonautSettings(
@@ -197,13 +197,13 @@ class LoadThreadTests(AlgonautCommunicationTest):
         self.assertEqual(self.alice.current_context, [])
 
     def test_load_thread_unknown_id_raises(self) -> None:
-        with self.assertRaises(ThreadNotFoundError):
+        with self.assertRaises(ModelRetry):
             self.alice.load_thread(999)
 
     def test_load_thread_non_participant_raises(self) -> None:
         message: Message = self.send_message(self.alice, "bob@team1")
 
-        with self.assertRaises(ThreadNotAllowedError):
+        with self.assertRaises(ModelRetry):
             self.eve.load_thread(message.thread_id)
 
 
@@ -255,7 +255,7 @@ class RegistryErrorTests(AlgonautCommunicationTest):
     def test_send_mail_to_unknown_recipient_raises(self) -> None:
         message: Message = Message(recipient_id="nobody@nowhere", subject="hello", content="hi")
 
-        with self.assertRaises(ValueError):
+        with self.assertRaises(ModelRetry):
             self.alice.send_mail(message)
 
 
