@@ -73,7 +73,8 @@ class Orchestrator:
             # No history to load
             return []
         thread = agent.inbox.get_thread(task.thread_id)
-        return [msg.to_model_message(agent) for msg in thread]
+        model_messages: list[ModelMessage] = [msg.to_model_message(agent) for msg in thread]
+        return model_messages
 
     def _generate_turn_prompt(self, task: Task, reason: TaskExecutionReason) -> str:
         """Generate the prompt with which the turn starts, based on the reason for the task."""

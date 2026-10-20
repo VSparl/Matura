@@ -13,7 +13,7 @@ from __future__ import annotations
 import unittest
 from typing import override
 
-from pydantic_ai import ModelMessage, ModelRetry
+from pydantic_ai import ModelMessage, ModelRetry, SystemPromptPart
 
 from matura.core.algonaut import (
     Algonaut,
@@ -189,12 +189,14 @@ class LoadThreadTests(AlgonautCommunicationTest):
 
         load_result: Thread = self.alice.load_thread(thread_id)
         self.assertEqual(load_result, "Conversation loaded.")
-        self.assertEqual(len(self.alice.current_context), 1)
-        self.assertEqual(self.alice.current_context[0].conversation_id, str(thread_id))
+        # First message will be system prompt
+        self.assertEqual(len(self.alice.current_context), 2)
+        self.assertEqual(self.alice.current_context[1].conversation_id, str(thread_id))
 
         unload_result: str = self.alice.unload_thread(thread_id)
         self.assertEqual(unload_result, f"Thread with ID {thread_id} unloaded.")
-        self.assertEqual(self.alice.current_context, [])
+        self.assertEqual(len(self.alice.current_context), 1)  # Only system prompt should remain
+        self.assertIsInstance(self.alice.current_context[0].parts[0], SystemPromptPart)
 
     def test_load_thread_unknown_id_raises(self) -> None:
         with self.assertRaises(ModelRetry):

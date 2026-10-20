@@ -18,9 +18,11 @@ from pydantic_ai import (
     Agent,
     AgentRunResult,
     ModelMessage,
+    ModelRequest,
     ModelResponse,
     ModelRetry,
     ModelSettings,
+    SystemPromptPart,
     TextPart,
     UnexpectedModelBehavior,
 )
@@ -189,6 +191,7 @@ class Algonaut:
         """
         # Inject message history, but make it overwriteable
         kwargs.setdefault("message_history", self.current_context)
+        kwargs["message_history"] = self.ensure_system_prompt(kwargs["message_history"])
 
         for i in range(self.model_index, len(self.settings.model_names)):
             # If we've reached another loop, bump the model skill level
@@ -215,6 +218,21 @@ class Algonaut:
                     # Exhausted all options
                     logger.error("No more models left to escalate")
                     raise  # Re-raise the error, we can't do anything about it now
+
+    def ensure_system_prompt(self, messages: list[ModelMessage]) -> list[ModelMessage]:
+        """Make sure the system prompt is present at the start of the message list."""
+        if (
+            messages
+            and isinstance(messages[0], ModelRequest)
+            and any(isinstance(part, SystemPromptPart) for part in messages[0].parts)
+        ):
+            # System prompt already present
+            return messages
+
+        # Prepend system prompt to message list
+        result = [ModelRequest(parts=[SystemPromptPart(self.system_prompt)]), *messages]
+        logger.debug("Prepended system prompt to message list")
+        return result
 
     # ===============
     # | Agent tools |
@@ -264,6 +282,7 @@ class Algonaut:
             ) from ThreadNotAllowedError(f"{self.id} doesn't have permission to view thread {thread.id}")
 
         model_messages: list[ModelMessage] = [msg.to_model_message(self) for msg in thread]
+        self.current_context = self.ensure_system_prompt(self.current_context)
         logger.debug("TOOL: Thread with id %s loaded", thread_id)
         self.current_context.extend(model_messages)  # Apply built context
         return "Conversation loaded."
