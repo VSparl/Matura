@@ -50,8 +50,8 @@ def get_system_prompt(prompt: str | os.PathLike[str], jinja_args: dict[str, str]
     default_prompt: str = "You are a helpful assistant."
 
     if isinstance(prompt, os.PathLike):
-        # Prompt is found in a file
-        path = Path(prompt)
+        # Prompt is found in a file -> prepend base directory
+        path = Path(settings.SYSTEM_PROMPT_BASE, prompt)
         if path.exists():
             # File found
             logger.debug("Found system prompt file at %s", prompt)
@@ -66,7 +66,6 @@ def get_system_prompt(prompt: str | os.PathLike[str], jinja_args: dict[str, str]
         content = prompt
 
     # Render Jinja template
-
     rendered: str = jinja2.Environment().from_string(content).render(**jinja_args)
     logger.debug("Rendered system prompt")
     return rendered

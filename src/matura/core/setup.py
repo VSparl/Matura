@@ -5,6 +5,7 @@ Import `settings` for the env vars and `logger` for the logger.
 """
 
 import logging
+from pathlib import Path
 from sys import stdout
 from typing import Literal, override
 
@@ -26,6 +27,9 @@ class Settings(BaseSettings):
     # Pydantic secret strings ensure that the string is censored if it is ever shown
     LITELLM_API_KEY: SecretStr = SecretStr("litellm-placeholder")
     LITELLM_API_BASE: str = "http://127.0.0.1:4000"
+
+    # Base directory in which to look for system prompts
+    SYSTEM_PROMPT_BASE: Path = Path(".")
 
     # Logging options
     LOG_LEVEL: Literal["DEBUG", "INFO", "WARNING", "ERROR", "FATAL"] = "INFO"
