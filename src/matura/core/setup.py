@@ -9,7 +9,7 @@ from pathlib import Path
 from sys import stdout
 from typing import Literal, override
 
-from pydantic import SecretStr
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -34,6 +34,11 @@ class Settings(BaseSettings):
     # Logging options
     LOG_LEVEL: Literal["DEBUG", "INFO", "WARNING", "ERROR", "FATAL"] = "INFO"
     LOG_PATH: str = ""  # Empty for no file logging
+
+    @field_validator("LOG_LEVEL", mode="before")
+    @classmethod
+    def make_case_insensitive(cls, value: str) -> str:
+        return value.upper()
 
 
 class ColoredFormatter(logging.Formatter):
