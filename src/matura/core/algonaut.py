@@ -24,6 +24,7 @@ from pydantic_ai import (
     ModelSettings,
     SystemPromptPart,
     TextPart,
+    ToolReturnPart,
     UnexpectedModelBehavior,
 )
 from pydantic_ai.models.openai import OpenAIChatModel
@@ -264,7 +265,7 @@ class Algonaut:
 
     @mark_as_tool
     def load_thread(self, thread_id: int) -> str:
-        """Load a the full thread with a certain ID into context.
+        """Load the full thread with a certain ID into context.
 
         Use the `check_inbox` tool to see your threads and their IDs before calling this tool.
         """
@@ -280,19 +281,41 @@ class Algonaut:
                 "Function call failed. You don't have permission to view this thread."
             ) from ThreadNotAllowedError(f"{self.id} doesn't have permission to view thread {thread.id}")
 
-        model_messages: list[ModelMessage] = [msg.to_model_message(self) for msg in thread]
-        self.current_context = self.ensure_system_prompt(self.current_context)
+        # Return transcript as tool result so it uses pydantic's own message loop
+        # Mutating `self.current_context` would be invisible for the current run and thus
+        #   not be included in `all_messages` after an agent run
+        transcript: str = "\n\n".join(msg.to_transcript(self) for msg in thread)
         logger.debug("TOOL: Thread with id %s loaded", thread_id)
-        self.current_context.extend(model_messages)  # Apply built context
-        return "Conversation loaded."
+        return (
+            f"=== Loaded thread {thread_id} ({len(thread)} message(s)) ===\n\n"
+            f"{transcript}\n\n"
+            f"=== End of thread {thread_id} ==="
+        )
 
     @mark_as_tool
     def unload_thread(self, thread_id: int) -> str:
-        """Unload all messages from a thread from context."""
+        """Remove a previously loaded thread transcript from context."""
         logger.info("TOOL: %s requested the unloading of thread %s", self.id, thread_id)
-        # Recreate to avoid indexing shift bugs
-        self.current_context = [msg for msg in self.current_context if msg.conversation_id != str(thread_id)]
-        return f"Thread with ID {thread_id} unloaded."
+
+        # Replace result of `load_thread` tool so the call/result pairing remains intact
+        found: int = 0
+        for message in self.current_context:
+            if not isinstance(message, ModelRequest):
+                continue
+            for part in message.parts:
+                if (  # Find the point where `load_thread` was called
+                    isinstance(part, ToolReturnPart)
+                    and part.tool_name == "load_thread"
+                    and isinstance(part.content, str)
+                    and f"=== Loaded thread {thread_id} " in str(part.content)
+                ):  # Replace the tool call result with a shortened placeholder
+                    part.content = f"Thread {thread_id} was loaded earlier and has since been unloaded from context."
+                    found += 1
+
+        # Return the result of the tool call itself
+        if not found:
+            return f"No loaded transcript for thread {thread_id} was found in your context."
+        return f"Transcript of thread {thread_id} unloaded ({found} occurrence(s))."
 
     @mark_as_tool
     def check_inbox(self, truncate_limit: int = 300) -> str:
@@ -595,6 +618,18 @@ class Message(BaseModel):
             timestamp=self.timestamp,
             conversation_id=str(self.thread_id),
         )
+
+    def to_transcript(self, viewer: Algonaut) -> str:
+        """Render this message as a plain-text transcript entry for `viewer`.
+
+        `viewer` determines whether the message is shown as sent or as received.
+        """
+        if self.sender_id == viewer.id:
+            # Message was sent by the viewing agent -> own response
+            return f"[{self.timestamp.isoformat()}] You:\n{self.content}"
+
+        # Message was received by the viewing agent
+        return f'[{self.timestamp.isoformat()}] {self.sender_id} regarding "{self.subject}":\n{self.content}'
 
 
 # ========================
