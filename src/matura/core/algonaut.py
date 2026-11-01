@@ -7,12 +7,14 @@ of Pydantic AI's existing `Agent` class.
 from __future__ import annotations
 
 import os
+import uuid
 from collections.abc import Iterator
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 import jinja2
+from httpx import AsyncClient
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic_ai import (
     Agent,
@@ -37,6 +39,9 @@ from matura.core.tasks import TaskStatus
 # ===========
 # | Helpers |
 # ===========
+CUSTOM_REQUEST_HEADERS: dict[str, str] = {"x-litellm-session-id": str(uuid.uuid4())}
+
+
 def get_system_prompt(prompt: str | os.PathLike[str], jinja_args: dict[str, str]) -> str:
     """Load the system prompt as a Jinja template.
 
@@ -165,9 +170,15 @@ class Algonaut:
     def _get_provider(cls) -> LiteLLMProvider:
         """Lazily load provider so Pydantic has time to resolve env vars"""
         if cls._provider is None:
+            http_client: AsyncClient = AsyncClient(headers=CUSTOM_REQUEST_HEADERS)
+            logger.debug(
+                "Initialised HTTP client with `x-litellm-session-id` of `%s`",
+                CUSTOM_REQUEST_HEADERS["x-litellm-session-id"],
+            )
             cls._provider = LiteLLMProvider(
                 api_base=settings.LITELLM_API_BASE,
                 api_key=settings.LITELLM_API_KEY.get_secret_value(),
+                http_client=http_client,
             )
             logger.debug("Registered LiteLLM provider at %s", settings.LITELLM_API_BASE)
         return cls._provider
