@@ -172,7 +172,7 @@ class OrchestratorTurnTests(unittest.TestCase):
         kwargs = calls[0]["kwargs"]
         history = kwargs["message_history"]
         self.assertEqual(len(history), 1)
-        self.assertEqual(history[0].conversation_id, str(task.thread_id))
+        self.assertIsNone(history[0].conversation_id)
 
     def test_none_run_result_marks_task_failed(self) -> None:
         orchestrator = Orchestrator()
@@ -259,7 +259,10 @@ class TaskToolTests(unittest.TestCase):
 
         result = self.coder.complete_task("code written and tested")
 
-        self.assertEqual(result, "Task marked as complete.")
+        self.assertEqual(
+            result,
+            "Task marked as complete. Respond with a succinct summary of what was done. Not more than 5 sentences.",
+        )
         self.assertEqual(child.status, TaskStatus.DONE)
         self.assertEqual(child.result, "code written and tested")
 

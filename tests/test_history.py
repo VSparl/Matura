@@ -82,7 +82,7 @@ class MessageToModelMessageTests(HistoryTestBase):
 
         self.assertIsInstance(converted, ModelResponse)
         self.assertFalse(has_system_prompt_part(converted))
-        self.assertEqual(converted.conversation_id, "0")
+        self.assertIsNone(converted.conversation_id)
         self.assertIn("From: alice@team", converted.parts[0].content)
 
     def test_sent_message_has_no_from_header(self) -> None:
@@ -96,29 +96,46 @@ class MessageToModelMessageTests(HistoryTestBase):
         self.assertNotIn("From:", converted.parts[0].content)
 
 
+class ToTranscriptTests(HistoryTestBase):
+    def make_message(self) -> Message:
+        message = Message(recipient_id=self.bob.id, subject="hello", content="hi bob")
+        message.sender_id = self.alice.id
+        message.thread_id = 0
+        return message
+
+    def test_sender_view_renders_own_message_without_header(self) -> None:
+        message = self.make_message()
+
+        text: str = message.to_transcript(self.alice)
+
+        self.assertIn("You:", text)
+        self.assertIn("hi bob", text)
+        # Own messages carry no sender or subject header
+        self.assertNotIn("regarding", text)
+        self.assertNotIn("alice@team", text)
+
+    def test_receiver_view_renders_sender_and_subject(self) -> None:
+        message = self.make_message()
+
+        text: str = message.to_transcript(self.bob)
+
+        self.assertIn("alice@team", text)
+        self.assertIn('regarding "hello"', text)
+        self.assertIn("hi bob", text)
+
+
 class LoadThreadTests(HistoryTestBase):
-    def test_load_thread_appends_thread_without_system_prompt(self) -> None:
+    def test_load_thread_returns_transcript(self) -> None:
         thread = self.make_thread(self.bob, self.alice, subject="hello", content="hi alice")
 
         result = self.alice.load_thread(thread.id)
 
-        self.assertEqual(result, "Conversation loaded.")
-        # First message is system prompt
-        self.assertEqual(len(self.alice.current_context), 2)
-        self.assertTrue(has_system_prompt_part(self.alice.current_context[0]))
+        # The transcript is the tool result
+        self.assertIn("hi alice", result)
+        self.assertIn(f"=== Loaded thread {thread.id} ", result)
+        # `current_context` is no longer touched by the tool
+        self.assertEqual(self.alice.current_context, [])
 
-        loaded = self.alice.current_context[1]
-        self.assertIsInstance(loaded, ModelResponse)
-        self.assertFalse(has_system_prompt_part(loaded))
-        self.assertEqual(loaded.conversation_id, str(thread.id))
-        self.assertIn("hi alice", loaded.parts[0].content)
-
-    def test_load_thread_history_starts_with_system_prompt(self) -> None:
-        thread = self.make_thread(self.bob, self.alice, subject="hello", content="hi alice")
-
-        self.alice.load_thread(thread.id)
-
-        self.assertTrue(has_system_prompt_part(self.alice.current_context[0]))
 
     def test_load_thread_rejects_non_participant(self) -> None:
         thread = self.make_thread(self.bob, self.alice)
@@ -126,21 +143,6 @@ class LoadThreadTests(HistoryTestBase):
 
         with self.assertRaises(ModelRetry):
             outsider.load_thread(thread.id)
-
-    def test_unload_thread_removes_only_that_thread(self) -> None:
-        first = self.make_thread(self.bob, self.alice, subject="first", content="first message")
-        second = self.make_thread(self.bob, self.alice, subject="second", content="second message")
-
-        self.alice.load_thread(first.id)
-        self.alice.load_thread(second.id)
-        # First message is system prompt
-        self.assertEqual(len(self.alice.current_context), 3)
-
-        result = self.alice.unload_thread(first.id)
-
-        self.assertEqual(result, f"Thread with ID {first.id} unloaded.")
-        self.assertEqual(len(self.alice.current_context), 2)
-        self.assertEqual(self.alice.current_context[1].conversation_id, str(second.id))
 
 
 class RunSyncHistoryTests(HistoryTestBase):
@@ -213,7 +215,7 @@ class TaskContextHistoryTests(HistoryTestBase):
         self.assertEqual(len(history), 1)
         self.assertIsInstance(history[0], ModelResponse)
         self.assertFalse(any(has_system_prompt_part(message) for message in history))
-        self.assertEqual(history[0].conversation_id, str(thread.id))
+        self.assertIsNone(history[0].conversation_id)
         self.assertIn("do the work", history[0].parts[0].content)
 
     def test_task_context_history_doesnt_include_system_prompt(self) -> None:

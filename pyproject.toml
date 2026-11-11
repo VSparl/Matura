@@ -9,7 +9,7 @@ dependencies = [
     "jinja2>=3.1.6",
     "pydantic>=2.13.4",
     "pydantic-ai>=2.4.0",
-    "pydantic-ai-harness[codemode]>=0.8.0",
+    "pydantic-ai-harness[coder,researcher]>=0.8.0",
     "pydantic-ai-slim[web-fetch]>=2.31.0",
     "pydantic-settings>=2.14.1",
 ]

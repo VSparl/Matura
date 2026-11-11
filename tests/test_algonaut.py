@@ -11,9 +11,10 @@ This file was written by AI and reviewed by a human.
 from __future__ import annotations
 
 import unittest
+from datetime import datetime, timezone
 from typing import override
 
-from pydantic_ai import ModelMessage, ModelRetry, SystemPromptPart
+from pydantic_ai import ModelMessage, ModelRequest, ModelResponse, ModelRetry, TextPart, ToolReturnPart
 
 from matura.core.algonaut import (
     Algonaut,
@@ -75,28 +76,28 @@ class AlgonautCommunicationTest(unittest.TestCase):
 
 
 class IndexAlgonautTests(AlgonautCommunicationTest):
-    def test_team_index_hides_self_and_other_teams(self) -> None:
+    def test_team_index_identifies_self_and_hides_other_teams(self) -> None:
         output: str = self.alice.index_algonauts()
 
         self.assertIn("bob@team1", output)
-        self.assertNotIn("alice@team1", output)
+        self.assertIn(f"{self.alice.id}: {self.alice.description} (this is you)", output)
         self.assertNotIn("eve@team2", output)
 
-    def test_all_index_shows_other_teams_but_never_self(self) -> None:
+    def test_all_index_shows_other_teams_and_identifies_self(self) -> None:
         output: str = self.alice.index_algonauts(all=True)
 
         self.assertIn("bob@team1", output)
         self.assertIn("eve@team2", output)
-        self.assertNotIn("alice@team1", output)
+        self.assertIn(f"{self.alice.id}: {self.alice.description} (this is you)", output)
 
-    def test_leads_see_other_leads_without_all(self) -> None:
+    def test_leads_see_other_leads_and_identify_self(self) -> None:
         lead_team1: Algonaut = make_agent("lead", "team1")
         lead_team2: Algonaut = make_agent("lead", "team2")
 
         output: str = lead_team1.index_algonauts()
 
         self.assertIn(lead_team2.id, output)
-        self.assertNotIn(lead_team1.id, output)
+        self.assertIn(f"{lead_team1.id}: {lead_team1.description} (this is you)", output)
         self.assertNotIn(self.eve.id, output)
 
 
@@ -183,21 +184,6 @@ class CheckInboxTests(AlgonautCommunicationTest):
 
 
 class LoadThreadTests(AlgonautCommunicationTest):
-    def test_load_and_unload_thread(self) -> None:
-        message: Message = self.send_message(self.alice, "bob@team1", subject="hello", content="hi bob")
-        thread_id: int | None = message.thread_id
-
-        load_result: Thread = self.alice.load_thread(thread_id)
-        self.assertEqual(load_result, "Conversation loaded.")
-        # First message will be system prompt
-        self.assertEqual(len(self.alice.current_context), 2)
-        self.assertEqual(self.alice.current_context[1].conversation_id, str(thread_id))
-
-        unload_result: str = self.alice.unload_thread(thread_id)
-        self.assertEqual(unload_result, f"Thread with ID {thread_id} unloaded.")
-        self.assertEqual(len(self.alice.current_context), 1)  # Only system prompt should remain
-        self.assertIsInstance(self.alice.current_context[0].parts[0], SystemPromptPart)
-
     def test_load_thread_unknown_id_raises(self) -> None:
         with self.assertRaises(ModelRetry):
             self.alice.load_thread(999)
@@ -208,6 +194,73 @@ class LoadThreadTests(AlgonautCommunicationTest):
         with self.assertRaises(ModelRetry):
             self.eve.load_thread(message.thread_id)
 
+    def test_unload_thread_replaces_tool_call_result(self) -> None:
+        # A transcript only enters `current_context` through pydantic-ai's run loop
+        # (as the `ToolReturnPart` of the `load_thread` call), so the state after a
+        # real run is simulated here instead of calling the tools directly.
+        part: ToolReturnPart = ToolReturnPart(
+            tool_name="load_thread",
+            content="=== Loaded thread 0 (1 message(s)) ===\n\nhi bob\n\n=== End of thread 0 ===",
+        )
+        self.alice.current_context = [ModelRequest(parts=[part])]
+
+        result: str = self.alice.unload_thread(0)
+
+        self.assertEqual(result, "Transcript of thread 0 unloaded (1 occurrence(s)).")
+        self.assertIn("has since been unloaded", part.content)  # pyright: ignore[reportArgumentType]
+        self.assertNotIn("=== Loaded thread 0", part.content)  # pyright: ignore[reportArgumentType]
+        # The message containing the part stays in the context, only the content is rewritten
+        self.assertEqual(len(self.alice.current_context), 1)
+
+    def test_unload_is_idempotent(self) -> None:
+        part: ToolReturnPart = ToolReturnPart(
+            tool_name="load_thread",
+            content="=== Loaded thread 0 (1 message(s)) ===\n\nhi bob\n\n=== End of thread 0 ===",
+        )
+        self.alice.current_context = [ModelRequest(parts=[part])]
+        _ = self.alice.unload_thread(0)
+
+        result: str = self.alice.unload_thread(0)
+
+        # The rewritten placeholder no longer carries the marker, so nothing matches
+        self.assertEqual(result, "No loaded transcript for thread 0 was found in your context.")
+        self.assertIn("has since been unloaded", part.content)  # pyright: ignore[reportArgumentType]
+
+    def test_unload_without_loaded_transcript_is_noop(self) -> None:
+        response: ModelResponse = ModelResponse(
+            parts=[TextPart(content="some response")], timestamp=datetime.now(timezone.utc)
+        )
+        self.alice.current_context = [response]
+
+        result: str = self.alice.unload_thread(999)
+
+        self.assertEqual(result, "No loaded transcript for thread 999 was found in your context.")
+        self.assertEqual(self.alice.current_context, [response])
+
+    def test_unload_leaves_other_threads_and_tools_alone(self) -> None:
+        other_thread: ToolReturnPart = ToolReturnPart(
+            tool_name="load_thread",
+            content="=== Loaded thread 1 (1 message(s)) ===\n\nhi bob\n\n=== End of thread 1 ===",
+        )
+        other_tool: ToolReturnPart = ToolReturnPart(tool_name="check_inbox", content="inbox contents")
+        target: ToolReturnPart = ToolReturnPart(
+            tool_name="load_thread",
+            content="=== Loaded thread 0 (1 message(s)) ===\n\nhi bob\n\n=== End of thread 0 ===",
+        )
+        self.alice.current_context = [
+            ModelRequest(parts=[other_thread]),
+            ModelRequest(parts=[other_tool]),
+            ModelRequest(parts=[target]),
+        ]
+
+        result: str = self.alice.unload_thread(0)
+
+        self.assertEqual(result, "Transcript of thread 0 unloaded (1 occurrence(s)).")
+        # Only the matching thread's transcript is rewritten
+        self.assertIn("=== Loaded thread 1", other_thread.content)  # pyright: ignore[reportArgumentType]
+        self.assertEqual(other_tool.content, "inbox contents")
+        self.assertIn("has since been unloaded", target.content)  # pyright: ignore[reportArgumentType]
+
 
 class MessageModelConversionTests(AlgonautCommunicationTest):
     def test_to_model_message_uses_thread_id_and_viewer_formatting(self) -> None:
@@ -216,8 +269,10 @@ class MessageModelConversionTests(AlgonautCommunicationTest):
         sender_view: ModelMessage = message.to_model_message(self.alice)
         receiver_view: ModelMessage = message.to_model_message(self.bob)
 
-        self.assertEqual(sender_view.conversation_id, str(message.thread_id))
-        self.assertEqual(receiver_view.conversation_id, str(message.thread_id))
+        # No `conversation_id` is set anymore: pydantic-ai would inherit it as the
+        # run's conversation ID and stamp it onto every message of the run
+        self.assertIsNone(sender_view.conversation_id)
+        self.assertIsNone(receiver_view.conversation_id)
 
         # Pyright doesn't seem to understand that `parts` is available and iterable at runtime
         self.assertNotIn("From:", sender_view.parts[0].content)  # pyright: ignore[reportAttributeAccessIssue, reportArgumentType, reportUnknownMemberType]

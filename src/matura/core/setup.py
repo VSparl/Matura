@@ -30,6 +30,8 @@ class Settings(BaseSettings):
 
     # Base directory in which to look for system prompts
     SYSTEM_PROMPT_BASE: Path = Path(".")
+    # How many requests an agent can make in a turn
+    MAX_REQUESTS_PER_RUN: int | None = 50
 
     # Logging options
     LOG_LEVEL: Literal["DEBUG", "INFO", "WARNING", "ERROR", "FATAL"] = "INFO"
@@ -89,7 +91,7 @@ formatter_settings: dict[str, str] = {
 
 logger = logging.getLogger(__name__)
 logger.setLevel(settings.LOG_LEVEL)
-console_formatter = ColoredFormatter(**formatter_settings)
+console_formatter = ColoredFormatter(**formatter_settings)  # pyright: ignore[reportArgumentType]
 
 # Logging to stdout
 console_logger = logging.StreamHandler(stdout)
@@ -101,7 +103,7 @@ logger.debug("Successfully set up console logger")
 if settings.LOG_PATH:
     # Overwrite old logs on startup
     file_logger = logging.FileHandler(settings.LOG_PATH, mode="w", encoding="utf-8")
-    file_formatter = logging.Formatter(**formatter_settings)
+    file_formatter = logging.Formatter(**formatter_settings)  # pyright: ignore[reportArgumentType]
     file_logger.setFormatter(file_formatter)
     logger.addHandler(file_logger)
     logger.debug("Successfully set up file logger with path %s", settings.LOG_PATH)

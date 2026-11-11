@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pydantic_ai import AgentRunResult, ModelMessage
+from pydantic_ai.exceptions import UsageLimitExceeded
 
 from matura.core.algonaut import Algonaut, Registry
 from matura.core.setup import logger
@@ -108,21 +109,29 @@ class Orchestrator:
         # Call agent using built prompt and history
         history: list[ModelMessage] = self._task_context(agent, task)
         prompt: str = self._generate_turn_prompt(task, event.reason)
-        result: AgentRunResult | None = agent.run_sync(prompt, message_history=history)
+        try:
+            result: AgentRunResult | None = agent.run_sync(prompt, message_history=history)
+        except UsageLimitExceeded:
+            if task.status != TaskStatus.DONE:
+                raise
+            # Task status could have been set to completed in the very last tool call before the usage limit
+            logger.warning("Request limit reached *after* task #%s was completed -> accepting result", task.id)
+            result = None
+        finally:
+            # No task-related tool should calls work outside of a turn
+            agent.orchestrator = None
+            agent.current_task_id = None
 
-        # Detach so no task-related tool calls work outside of a turn
-        agent.orchestrator = None
-        agent.current_task_id = None
-
-        if result is None:
+        if result is None and task.status != TaskStatus.DONE:
             task.status = TaskStatus.FAILED
             task.result = "agent returned no response"
 
         if task.parent_id is not None and task.status in (TaskStatus.DONE, TaskStatus.FAILED):
-            reason = (
-                # Agent may have called complete_task, which would set task.status to done
-                TaskExecutionReason.CHILD_DONE if task.status == TaskStatus.DONE else TaskExecutionReason.CHILD_FAILED  # pyright: ignore[reportUnnecessaryComparison]
-            )
+            if task.status == TaskStatus.DONE:
+                reason = TaskExecutionReason.CHILD_DONE
+                logger.info("%s has completed a task: %s", task.assignee_id, task.result)
+            else:
+                reason = TaskExecutionReason.CHILD_FAILED
 
             # Notify parent using new task that this one has finished
             self.queue.append(TaskExecutionEvent(task_id=task.parent_id, reason=reason))
