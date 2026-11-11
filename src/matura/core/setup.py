@@ -33,12 +33,28 @@ class Settings(BaseSettings):
 
     # Logging options
     LOG_LEVEL: Literal["DEBUG", "INFO", "WARNING", "ERROR", "FATAL"] = "INFO"
-    LOG_PATH: str = ""  # Empty for no file logging
+    LOG_PATH: Path | None = None
 
     @field_validator("LOG_LEVEL", mode="before")
     @classmethod
     def make_case_insensitive(cls, value: str) -> str:
         return value.upper()
+
+    @field_validator("MAX_REQUESTS_PER_RUN")
+    @classmethod
+    def none_if_negative(cls, value: int) -> int | None:
+        if value == -1:
+            return None
+        if value < -1:
+            raise ValueError("only positive numbers are allowed, set to -1 to disable")
+        return value
+
+    @field_validator("SYSTEM_PROMPT_BASE", "LOG_PATH")
+    @classmethod
+    def resolve_path(cls, value: Path | None) -> Path | None:
+        if not value:
+            return None
+        return value.expanduser().resolve()
 
 
 class ColoredFormatter(logging.Formatter):
@@ -65,17 +81,19 @@ settings = Settings()
 
 # === Logger setup ===
 
+formatter_settings: dict[str, str] = {
+    "fmt": "{asctime}.{msecs:.0f} | {levelname}: {message}",
+    "style": "{",
+    "datefmt": "%Y-%m-%d %H:%M:%S",
+}
+
 logger = logging.getLogger(__name__)
 logger.setLevel(settings.LOG_LEVEL)
-formatter = ColoredFormatter(
-    "{asctime}.{msecs:.0f} | {levelname}: {message}",
-    style="{",
-    datefmt="%Y-%m-%d %H:%M:%S",
-)
+console_formatter = ColoredFormatter(**formatter_settings)
 
 # Logging to stdout
 console_logger = logging.StreamHandler(stdout)
-console_logger.setFormatter(formatter)
+console_logger.setFormatter(console_formatter)
 logger.addHandler(console_logger)
 logger.debug("Successfully set up console logger")
 
@@ -83,6 +101,10 @@ logger.debug("Successfully set up console logger")
 if settings.LOG_PATH:
     # Overwrite old logs on startup
     file_logger = logging.FileHandler(settings.LOG_PATH, mode="w", encoding="utf-8")
-    file_logger.setFormatter(formatter)
+    file_formatter = logging.Formatter(**formatter_settings)
+    file_logger.setFormatter(file_formatter)
     logger.addHandler(file_logger)
     logger.debug("Successfully set up file logger with path %s", settings.LOG_PATH)
+
+# === Setup information ===
+logger.debug("Set system prompt directory to %s", settings.SYSTEM_PROMPT_BASE)
