@@ -13,11 +13,11 @@ import functools
 import inspect
 import os
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, override
+from typing import ClassVar, ParamSpec, Protocol, TypeVar, override
 
 import jinja2
 from httpx import AsyncClient
@@ -47,8 +47,31 @@ from pydantic_ai.models import ModelRequestContext
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.litellm import LiteLLMProvider
 
+from matura.analytics.capability import AnalyticsCapability, GuardrailViolation
+from matura.analytics.events import (
+    AnalyticsTurnContext,
+    normalise_tool_args,
+    sha256_text,
+    text_length,
+    utc_now_iso,
+)
+from matura.analytics.recorder import AnalyticsRecorder
 from matura.core.setup import logger, settings
-from matura.core.tasks import TaskStatus
+from matura.core.tasks import Task, TaskStatus
+
+P = ParamSpec("P")
+R = TypeVar("R")
+
+
+class OrchestratorLike(Protocol):
+    """Structural interface needed by agents to delegate and complete tasks."""
+
+    tasks: dict[int, Task]
+
+    def create_task(
+        self, parent_id: int | None, assignee_id: str, description: str
+    ) -> Task: ...
+
 
 # ===========
 # | Helpers |
@@ -56,7 +79,9 @@ from matura.core.tasks import TaskStatus
 CUSTOM_REQUEST_HEADERS: dict[str, str] = {"x-litellm-session-id": str(uuid.uuid4())}
 
 
-def get_system_prompt(prompt: str | os.PathLike[str], jinja_args: dict[str, str]) -> str:
+def get_system_prompt(
+    prompt: str | os.PathLike[str], jinja_args: dict[str, str]
+) -> str:
     """Load the system prompt as a Jinja template.
 
     `prompt` may be a string containing the template itself or a path to a template file.
@@ -78,7 +103,9 @@ def get_system_prompt(prompt: str | os.PathLike[str], jinja_args: dict[str, str]
             content = path.read_text()
         else:
             # File not found
-            logger.error("File at %s not found. Reverting to default system prompt.", prompt)
+            logger.error(
+                "File at %s not found. Reverting to default system prompt.", prompt
+            )
             return default_prompt
 
     else:
@@ -91,27 +118,31 @@ def get_system_prompt(prompt: str | os.PathLike[str], jinja_args: dict[str, str]
     return rendered
 
 
-def register_tools(instance: Any) -> None:
-    """Scan a class instance of any type for functions marked as tools and attach
-    them to `cls.querier.agent`.
+def register_tools(instance: Algonaut) -> None:
+    """Scan an Algonaut instance for functions marked as tools and attach
+    them to its pydantic-ai agent.
     """  # AI was used to implement the tool guard decorator
-    algonaut: Algonaut | None = getattr(instance, "querier", None)
+    algonaut = instance.querier
     if not algonaut:
         raise ValueError("Algonaut instance must have a 'querier' attribute.")
 
     for attr_name in dir(instance):  # Go through all class attributes
         attr = getattr(instance, attr_name)
         if callable(attr) and getattr(attr, "_is_tool", False):  # Check for function with "_is_tool" attribute
-            guarded: Any = algonaut.guard_tool(attr)  # Attach the loop-protection circuit breaker
+            guarded = algonaut.guard_tool(attr)  # Attach the loop-protection circuit breaker
             _ = algonaut.agent.tool_plain(retries=3)(guarded)  # Apply decorator with kwargs to function
-            logger.debug("Registered tool %s to %s", attr.__name__, algonaut.id)
+            logger.debug(
+                "Registered tool %s to %s",
+                getattr(attr, "__name__", attr_name),
+                algonaut.id,
+            )
 
 
-def mark_as_tool(func: Any) -> Any:
+def mark_as_tool(func: Callable[P, R]) -> Callable[P, R]:
     """Decorator that marks a function as a tool to be registered to the `Algonaut`
     instance upon initialisation."""
-    func._is_tool = True  # Mark function using attribute
-    logger.debug("%s was marked as an agent tool", func.__name__)
+    setattr(func, "_is_tool", True)  # Mark function using attribute
+    logger.debug("%s was marked as an agent tool", getattr(func, "__name__", repr(func)))
     return func
 
 
@@ -139,7 +170,7 @@ class Algonaut:
         team: str,
         description: str,
         settings: AlgonautSettings,
-        **kwargs: Any,
+        **kwargs: object,
     ) -> None:
         # Communication
         self.role: str = role
@@ -150,43 +181,96 @@ class Algonaut:
         self.current_context: list[ModelMessage] = []
         self._registry: Registry = Registry(self)
 
+        # Analytics is opt-in via dependency injection. The same recorder is
+        # shared by every agent and the orchestrator for one workflow run.
+        recorder_candidate = (
+            kwargs.pop("recorder", None)
+            or kwargs.pop("analytics_recorder", None)
+            or kwargs.pop("analytics", None)
+        )
+        analytics_recorder = (
+            recorder_candidate
+            if isinstance(recorder_candidate, AnalyticsRecorder)
+            else None
+        )
+        self.analytics_recorder: AnalyticsRecorder | None = analytics_recorder
+        self.recorder: AnalyticsRecorder | None = analytics_recorder
+        self.analytics_turn_id: int | None = None
+        self.analytics_turn: AnalyticsTurnContext | None = None
+        if analytics_recorder is not None:
+            try:
+                _ = analytics_recorder.register_agent(
+                    self.id,
+                    self.role,
+                    self.team,
+                    self.description,
+                )
+                CUSTOM_REQUEST_HEADERS["x-litellm-session-id"] = (analytics_recorder.run_id)
+            except Exception:
+                logger.exception("Failed to register analytics for %s", self.id)
+
         # Tasks
-        self.orchestrator: Any = None  # Typed as Any to prevent import loop
+        self.orchestrator: OrchestratorLike | None = None
         self.current_task_id: int | None = None
 
         # Agent config
         self.settings: AlgonautSettings = settings
         self.system_prompt: str = get_system_prompt(self.settings.system_prompt, self.settings.jinja_args)
         # Add request limit capability
-        caps: list[AgentCapability] = kwargs.pop("capabilities", [])
-        if not any(isinstance(c, WrapUpNearRequestLimit) for c in caps):
-            caps.append(WrapUpNearRequestLimit())
+        raw_capabilities = kwargs.pop("capabilities", [])
+        caps: list[AgentCapability] = (
+            list(raw_capabilities)
+            if isinstance(raw_capabilities, (list, tuple))
+            else []
+        )
+        wrap_up_capability: WrapUpNearRequestLimit | None = next(
+            (c for c in caps if isinstance(c, WrapUpNearRequestLimit)), None
+        )
+        if wrap_up_capability is None:
+            wrap_up_capability = WrapUpNearRequestLimit(
+                recorder=analytics_recorder, agent_id=self.id
+            )
+            caps.append(wrap_up_capability)
+        elif analytics_recorder is not None:
+            wrap_up_capability.recorder = analytics_recorder
+            wrap_up_capability.agent_id = self.id
+        if analytics_recorder is not None and not any(
+            isinstance(c, AnalyticsCapability) for c in caps
+        ):
+            caps.append(
+                AnalyticsCapability(
+                    recorder=analytics_recorder,
+                    agent_id=self.id,
+                    role=self.role,
+                    team=self.team,
+                )
+            )
         # `complete_task` is the only output tool -> terminate the run instead of returning result to the LLM
-        output_type: Any = kwargs.pop(
+        output_type: object = kwargs.pop(
             "output_type", [str, ToolOutput(self.complete_task, name="complete_task")]
         )
-        self.agent: Agent = Agent(
-            **kwargs,
+        self.agent: Agent[None, object] = Agent(  # pyright: ignore[reportCallIssue]
+            **kwargs,  # pyright: ignore[reportArgumentType]
             system_prompt=self.system_prompt,
             model_settings=self.settings.llm_settings,
             retries=3,
             capabilities=caps,
-            output_type=output_type,
+            output_type=output_type,  # pyright: ignore[reportArgumentType]
         )
         self.usage: RunUsage = RunUsage()
         self.model_index: int = 0
 
         # Loop protection (reset at the start of every `run_sync` attempt)
-        self._tool_totals: dict[str, int] = {}
+        self.tool_totals: dict[str, int] = {}
         self._tool_streaks: dict[str, int] = {}
         self._last_tool_key: str | None = None
-        self._run_tool_calls: int = 0
+        self.run_tool_calls: int = 0
 
         # Tools
         self.querier: Algonaut = self  # For compatibility with tool registration
         register_tools(self)
 
-        logger.debug("Finished initialising %s: %s", self.id, self.description)
+        logger.info("Finished initialising %s: %s", self.id, self.description)
 
     @classmethod
     def _get_chat_model(cls, model_name: str) -> OpenAIChatModel:
@@ -218,7 +302,7 @@ class Algonaut:
         return cls._provider
 
     @property
-    def _current_model_string(self) -> str:
+    def current_model_string(self) -> str:
         """Name of the model that should be used for the current task."""
         return self.settings.model_names[self.model_index]
 
@@ -226,55 +310,242 @@ class Algonaut:
         self,
         prompt: str,
         reset_after_escalation: bool = False,
-        *args: Any,
-        **kwargs: Any,
-    ) -> AgentRunResult | None:
+        *args: object,
+        message_history: Sequence[ModelMessage] | None = None,
+        **kwargs: object,
+    ) -> AgentRunResult[object] | None:
         """Run the prompt, escalating to more advanced models if necessary.
 
         reset_after_escalation: bool (default=False) - Whether the model tier should be
             reset to the lowest tier after a successful response
+
+        Analytics is observational only: recording failures are logged and never
+        alter model escalation, retries, message history or return values.
         """
-        # Inject message history, but make it overwriteable
-        kwargs.setdefault("message_history", self.current_context)
-        kwargs["message_history"] = self.ensure_system_prompt(kwargs["message_history"])
+        # Inject message history, but make it overwriteable.
+        history = list(self.current_context if message_history is None else message_history)
+        kwargs["message_history"] = self.ensure_system_prompt(history)
         # Inject usage limits
-        kwargs.setdefault("usage_limits", Algonaut._usage_limits)
+        _ = kwargs.setdefault("usage_limits", Algonaut._usage_limits)
 
-        for i in range(self.model_index, len(self.settings.model_names)):
-            # If we've reached another loop, bump the model skill level
-            self.model_index = i
+        analytics = self.analytics_recorder
+        direct_turn_id: int | None = None
+        direct_result: AgentRunResult[object] | None = None
+        direct_error: BaseException | None = None
+        try:
+            # Direct agent runs bypass the orchestrator. Lazily create a
+            # standalone run/turn so they still produce useful analytics.
+            if analytics is not None and analytics.enabled:
+                try:
+                    if analytics.run_record is None:
+                        _ = analytics.start_run(workflow_name="direct")
+                    if analytics.active_turn_id is None:
+                        turn_id = analytics.start_turn(
+                            agent_id=self.id,
+                            role=self.role,
+                            team=self.team,
+                            task_id=self.current_task_id,
+                            reason="direct",
+                            model_index_start=self.model_index,
+                            model_name=self.current_model_string,
+                            context_messages_start=len(self.current_context),
+                            task_status_before="",
+                        )
+                        direct_turn_id = turn_id
+                        self.analytics_turn_id = turn_id
+                        self.analytics_turn = AnalyticsTurnContext(
+                            turn_id=turn_id,
+                            task_id=self.current_task_id,
+                            agent_id=self.id,
+                            role=self.role,
+                            team=self.team,
+                            reason="direct",
+                        )
+                except Exception:
+                    logger.exception("Failed to create direct-run analytics context")
 
-            # Loop protection -> every attempt (meaning also every model tier) starts with a clean slate
-            self._reset_loop_protection()
+            for i in range(self.model_index, len(self.settings.model_names)):
+                # If we've reached another loop, bump the model skill level
+                self.model_index = i
 
-            # Fresh usage for keeping track of request limits
-            this_run_usage: RunUsage = RunUsage()
-            try:
-                logger.debug("Sending request to model [%s]", self._current_model_string)
-                result = self.agent.run_sync(
-                    *args,
-                    **kwargs,
-                    usage=this_run_usage,
-                    user_prompt=prompt,
-                    model=self._get_chat_model(self._current_model_string),
-                )
-                # `all_messages` includes mock tool call responses from structured output
-                self.current_context = result.all_messages()
-                if reset_after_escalation:
-                    # Reset model complexity because the request succeeded
-                    self.model_index = 0
-                return result
+                # Loop protection -> every attempt (meaning also every model tier) starts with a clean slate
+                self._reset_loop_protection()
 
-            except UnexpectedModelBehavior:
-                logger.warning("Model [%s] failed. Escalating...", self._current_model_string)
-                if i == len(self.settings.model_names) - 1:
-                    # Exhausted all options
-                    logger.error("No more models left to escalate")
-                    raise  # Re-raise the error, we can't do anything about it now
+                # Fresh usage for keeping track of request limits
+                this_run_usage: RunUsage = RunUsage()
+                attempt_started: str = utc_now_iso()
+                source_model: str = self.current_model_string
+                try:
+                    if analytics is not None and analytics.enabled:
+                        try:
+                            analytics.set_active_model(source_model, i + 1)
+                        except Exception:
+                            logger.exception("Failed to set analytics model context")
+                    logger.debug(
+                        "Sending request to model [%s]", self.current_model_string
+                    )
+                    result = self.agent.run_sync(
+                        *args,
+                        **kwargs,
+                        usage=this_run_usage,
+                        user_prompt=prompt,
+                        model=self._get_chat_model(self.current_model_string),
+                    )
+                    # `all_messages` includes mock tool call responses from structured output
+                    self.current_context = result.all_messages()
+                    direct_result = result
+                    direct_error = None
+                    if analytics is not None and analytics.enabled:
+                        try:
+                            analytics.record_model_attempt(
+                                model_name=source_model,
+                                model_attempt=i + 1,
+                                started_at_utc=attempt_started,
+                                success=True,
+                                usage=this_run_usage,
+                            )
+                        except Exception:
+                            logger.exception("Failed to record successful model attempt")
+                    if reset_after_escalation:
+                        # Reset model complexity because the request succeeded
+                        self.model_index = 0
+                    return result
 
-            finally:
-                # Append run-specific usage to global usage, regardless of success
-                self.usage += this_run_usage
+                except UnexpectedModelBehavior as error:
+                    direct_error = error
+                    logger.warning("Model [%s] failed. Escalating...", self.current_model_string)
+                    if analytics is not None and analytics.enabled:
+                        try:
+                            analytics.record_model_attempt(
+                                model_name=source_model,
+                                model_attempt=i + 1,
+                                started_at_utc=attempt_started,
+                                success=False,
+                                usage=this_run_usage,
+                                error=error,
+                            )
+                            if i == len(self.settings.model_names) - 1:
+                                _ = analytics.record_guardrail(
+                                    "MODEL_ESCALATION_EXHAUSTED",
+                                    message=str(error),
+                                    severity="error",
+                                    action_taken="abort",
+                                    model_name=source_model,
+                                    limit_name="model_tier",
+                                    observed=i + 1,
+                                )
+                                setattr(error, "_analytics_guardrail_recorded", True)
+                            else:
+                                _ = analytics.record_guardrail(
+                                    "MODEL_ESCALATION",
+                                    message=str(error),
+                                    action_taken="escalate",
+                                    model_name=source_model,
+                                    limit_name="model_tier",
+                                    observed=i + 1,
+                                    source_model=source_model,
+                                    destination_model=self.settings.model_names[i + 1],
+                                    attempt=i + 1,
+                                )
+                        except Exception:
+                            logger.exception(
+                                "Failed to record model escalation analytics"
+                            )
+                    if i == len(self.settings.model_names) - 1:
+                        # Exhausted all options
+                        logger.error("No more models left to escalate")
+                        raise  # Re-raise the error, we can't do anything about it now
+
+                except BaseException as error:
+                    direct_error = error
+                    if analytics is not None and analytics.enabled:
+                        try:
+                            analytics.record_model_attempt(
+                                model_name=source_model,
+                                model_attempt=i + 1,
+                                started_at_utc=attempt_started,
+                                success=False,
+                                usage=this_run_usage,
+                                error=error,
+                            )
+                        except Exception:
+                            logger.exception("Failed to record failed model attempt")
+                    raise
+
+                finally:
+                    # Append run-specific usage to global usage, regardless of success
+                    self.usage += this_run_usage
+
+        except UnexpectedModelBehavior:
+            # The escalation guardrail was already recorded for each attempt.
+            raise
+        except BaseException as error:
+            direct_error = error
+            if analytics is not None and analytics.enabled:
+                try:
+                    if type(error).__name__ == "UsageLimitExceeded":
+                        _ = analytics.record_guardrail(
+                            "REQUEST_LIMIT_EXCEEDED",
+                            message=str(error),
+                            severity="error",
+                            action_taken="abort",
+                        )
+                    else:
+                        _ = analytics.record_guardrail(
+                            "AGENT_RUN_ERROR",
+                            message=str(error),
+                            severity="error",
+                            action_taken="abort",
+                            error_type=type(error).__name__,
+                        )
+                    setattr(error, "_analytics_guardrail_recorded", True)
+                except Exception:
+                    logger.exception("Failed to record agent run error analytics")
+            raise
+        finally:
+            if direct_turn_id is not None and analytics is not None:
+                try:
+                    outcome = (
+                        "error"
+                        if direct_error is not None
+                        else (
+                            "completed" if direct_result is not None else "incomplete"
+                        )
+                    )
+                    complete_called = any(
+                        event.payload.get("tool_name") == "complete_task"
+                        for event in analytics.events
+                        if event.turn_id == direct_turn_id
+                    )
+                    analytics.finish_turn(
+                        direct_turn_id,
+                        outcome=outcome,
+                        task_status_after=(
+                            "failed"
+                            if direct_error is not None
+                            else ("done" if direct_result is not None else "")
+                        ),
+                        model_index_end=self.model_index,
+                        context_messages_end=len(self.current_context),
+                        model_escalated=any(
+                            event.payload.get("guardrail_type") == "MODEL_ESCALATION"
+                            for event in analytics.events
+                            if event.turn_id == direct_turn_id
+                        ),
+                        plain_text_output=bool(
+                            direct_result is not None
+                            and isinstance(getattr(direct_result, "output", None), str)
+                            and not complete_called
+                        ),
+                        complete_task_called=complete_called,
+                    )
+                except Exception:
+                    logger.exception("Failed to finalize direct-run analytics")
+                finally:
+                    self.analytics_turn_id = None
+                    self.analytics_turn = None
+                    if analytics.active_turn_id == direct_turn_id:
+                        analytics.set_active_turn(None)
 
     def ensure_system_prompt(self, messages: list[ModelMessage]) -> list[ModelMessage]:
         """Make sure the system prompt is present at the start of the message list."""
@@ -297,12 +568,12 @@ class Algonaut:
         Called at the start of every `run_sync` attempt so that each model tier
         gets its own budget instead of inheriting the previous attempt's counts.
         """  # This function was written by AI.
-        self._tool_totals.clear()
+        self.tool_totals.clear()
         self._tool_streaks.clear()
         self._last_tool_key = None
-        self._run_tool_calls = 0
+        self.run_tool_calls = 0
 
-    def guard_tool(self, func: Any) -> Any:
+    def guard_tool(self, func: Callable[P, R]) -> Callable[P, R]:
         """Wrap a tool function with a repeated-identical-call circuit breaker.
 
         The wrapper counts how often a tool is called with identical arguments
@@ -321,25 +592,105 @@ class Algonaut:
         signature: inspect.Signature = inspect.signature(func)
 
         @functools.wraps(func)
-        def wrapper(*args: Any, **kwargs: Any) -> Any:
-            # Hard budget over all calls regardless of arguments: catches runaway
-            # loops that never repeat an identical call.
-            self._run_tool_calls += 1
-            if self.settings.tool_call_budget and self._run_tool_calls > self.settings.tool_call_budget:
-                raise ModelRetry(
-                    f"You have exceeded the tool call budget of {self.settings.tool_call_budget} "
-                    "calls for this turn. Wrap up now and report your current best result."
-                )
+        def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
+            analytics = self.analytics_recorder
 
             # Canonicalise the call into a (parameter name -> value) mapping so that
             # positional and keyword invocations of the same call produce the same key.
             try:
                 bound: inspect.BoundArguments = signature.bind(*args, **kwargs)
                 bound.apply_defaults()
+                bound_arguments: dict[str, object] = dict(bound.arguments)
                 key: str = f"{func.__name__}|{sorted(bound.arguments.items())!r}"
             except TypeError:
                 # Binding fails for exotic signatures (e.g. **kwargs-only tools)
+                bound_arguments = {"args": list(args), "kwargs": kwargs}
                 key = f"{func.__name__}|{args!r}|{sorted(kwargs.items())!r}"
+            args_text = normalise_tool_args(bound_arguments)
+            args_hash = sha256_text(args_text)
+
+            # When a capability is already wrapping this execution, it owns the
+            # tool-call row. Direct calls to a guarded tool still get one.
+            direct_tool_call_id: str | None = None
+            if (
+                analytics is not None
+                and analytics.enabled
+                and not analytics.active_tool_call_id
+            ):
+                try:
+                    direct_tool_call_id = analytics.start_tool_call(
+                        func.__name__,
+                        args=args_text,
+                        tool_kind="function",
+                        agent_id=self.id,
+                    )
+                except Exception:
+                    logger.exception("Failed to start direct tool-call analytics")
+
+            def raise_guardrail(
+                message: str,
+                *,
+                guardrail_type: str,
+                limit_name: str,
+                threshold: int | float | None,
+                observed: int | float | None,
+                attempt: int | None = None,
+            ) -> None:
+                violation = GuardrailViolation(
+                    message,
+                    guardrail_type=guardrail_type,
+                    severity="warning",
+                    action_taken="retry",
+                    limit_name=limit_name,
+                    threshold=threshold,
+                    observed=observed,
+                    tool_name=func.__name__,
+                    args_hash=args_hash,
+                )
+                if analytics is not None and analytics.enabled:
+                    try:
+                        _ = analytics.record_guardrail(
+                            guardrail_type,
+                            message=message,
+                            tool_name=func.__name__,
+                            tool_args_hash=args_hash,
+                            limit_name=limit_name,
+                            threshold=threshold,
+                            observed=observed,
+                            action_taken="retry",
+                            attempt=attempt,
+                            agent_id=self.id,
+                        )
+                        violation.event_recorded = True
+                        analytics.mark_tool_guardrail(guardrail_type)
+                        if direct_tool_call_id is not None:
+                            analytics.finish_tool_call(
+                                direct_tool_call_id,
+                                success=False,
+                                failure_stage="guardrail",
+                                error=violation,
+                                guardrail_type=guardrail_type,
+                            )
+                    except Exception:
+                        logger.exception("Failed to record guardrail analytics")
+                raise violation
+
+            # Hard budget over all calls regardless of arguments: catches runaway
+            # loops that never repeat an identical call.
+            self.run_tool_calls += 1
+            if (
+                self.settings.tool_call_budget
+                and self.run_tool_calls > self.settings.tool_call_budget
+            ):
+                raise_guardrail(
+                    f"You have exceeded the tool call budget of {self.settings.tool_call_budget} "
+                    "calls for this turn. Wrap up now and report your current best result.",
+                    guardrail_type="TOOL_CALL_BUDGET_EXCEEDED",
+                    limit_name="tool_call_budget",
+                    threshold=self.settings.tool_call_budget,
+                    observed=self.run_tool_calls,
+                    attempt=self.run_tool_calls,
+                )
 
             # Streak = identical calls back to back -> catches the loop of one
             # tool call repeated over and over (even if the tool call is valid).
@@ -347,23 +698,76 @@ class Algonaut:
             # ping-pong patterns.
 
             # Save state for next tool call
-            total: int = self._tool_totals.get(key, 0) + 1
-            streak: int = self._tool_streaks.get(key, 0) + 1 if key == self._last_tool_key else 1
-            self._tool_totals[key] = total
+            total: int = self.tool_totals.get(key, 0) + 1
+            streak: int = (self._tool_streaks.get(key, 0) + 1 if key == self._last_tool_key else 1)
+            self.tool_totals[key] = total
             self._tool_streaks[key] = streak
             self._last_tool_key = key
 
             streak_limit: int = self.settings.tool_streak_limit
             total_limit: int = self.settings.tool_total_limit
-            if (streak_limit and streak >= streak_limit) or (total_limit and total >= total_limit):
-                raise ModelRetry(
-                    f"You have called `{func.__name__}` with these exact arguments "
-                    f"{total} time(s) this turn ({streak} in a row). Repeating it "
-                    "will not change the outcome. Change your approach, use "
-                    "different arguments, or finish the task."
+            repeated_message = (
+                f"You have called `{func.__name__}` with these exact arguments "
+                f"{total} time(s) this turn ({streak} in a row). Repeating it "
+                "will not change the outcome. Change your approach, use "
+                "different arguments, or finish the task."
+            )
+            if streak_limit and streak >= streak_limit:
+                raise_guardrail(
+                    repeated_message,
+                    guardrail_type="REPEATED_TOOL_STREAK",
+                    limit_name="tool_streak_limit",
+                    threshold=streak_limit,
+                    observed=streak,
+                    attempt=total,
+                )
+            if total_limit and total >= total_limit:
+                raise_guardrail(
+                    repeated_message,
+                    guardrail_type="REPEATED_TOOL_TOTAL",
+                    limit_name="tool_total_limit",
+                    threshold=total_limit,
+                    observed=total,
+                    attempt=total,
                 )
 
-            return func(*args, **kwargs)
+            try:
+                result = func(*args, **kwargs)
+            except BaseException as error:
+                if (
+                    direct_tool_call_id is not None
+                    and analytics is not None
+                    and analytics.enabled
+                ):
+                    try:
+                        analytics.finish_tool_call(
+                            direct_tool_call_id,
+                            success=False,
+                            failure_stage=(
+                                "retry"
+                                if isinstance(error, ModelRetry)
+                                else "execution"
+                            ),
+                            error=error,
+                            guardrail_type=str(
+                                getattr(error, "guardrail_type", "") or ""
+                            ),
+                        )
+                    except Exception:
+                        logger.exception("Failed to record direct tool failure")
+                raise
+            if (
+                direct_tool_call_id is not None
+                and analytics is not None
+                and analytics.enabled
+            ):
+                try:
+                    analytics.finish_tool_call(
+                        direct_tool_call_id, success=True, result=result
+                    )
+                except Exception:
+                    logger.exception("Failed to record direct tool success")
+            return result
 
         return wrapper
 
@@ -377,7 +781,11 @@ class Algonaut:
         all (bool): Whether to show all algonauts, regardless of which team you're in.
             Defaults to False.
         """
-        logger.info("TOOL: %s requested index %s", self.id, "of all Algonauts" if all else "of team members")
+        logger.info(
+            "TOOL: %s requested index %s",
+            self.id,
+            "of all Algonauts" if all else "of team members",
+        )
         available: list[Algonaut] = self._registry.get_available(all)
         # Also include own ID so algonauts know which ID they have
         return "\n".join(
@@ -389,13 +797,69 @@ class Algonaut:
     def send_mail(self, message: Message) -> str:
         """Send a message to the recipient's inbox."""
         message.sender_id = self.id  # Complete the sender ID of the message
+        new_thread = message.thread_id is None
         try:
             recipient: Algonaut = self._registry.get_instance(message.recipient_id)
         except ValueError as e:
-            raise ModelRetry("Function call failed. The provided ID could not be found in the registry.") from e
+            analytics = self.analytics_recorder
+            if analytics is not None and analytics.enabled:
+                try:
+                    _ = analytics.record_guardrail(
+                        "INVALID_ASSIGNEE",
+                        message="Function call failed. The provided ID could not be found in the registry.",
+                        tool_name="send_mail",
+                        action_taken="retry",
+                        requested_recipient_id=message.recipient_id,
+                        agent_id=self.id,
+                    )
+                except Exception:
+                    logger.exception("Failed to record invalid-assignee analytics")
+            violation = GuardrailViolation(
+                "Function call failed. The provided ID could not be found in the registry.",
+                guardrail_type="INVALID_ASSIGNEE",
+                tool_name="send_mail",
+                event_recorded=True,
+            )
+            raise violation from e
 
         recipient.inbox.add_message(message)
         self.inbox.add_message(message)
+
+        analytics = self.analytics_recorder
+        if analytics is not None and analytics.enabled:
+            try:
+                same_team = recipient.team == self.team
+                subject = message.subject
+                linked_task_ids: list[int] = []
+                if subject.startswith("Task #"):
+                    try:
+                        linked_task_ids.append(int(subject.split("#", 1)[1].split()[0]))
+                    except (IndexError, ValueError):
+                        pass
+                if subject.startswith("Task #") and subject.lower().endswith(
+                    "complete"
+                ):
+                    category = "task_completion"
+                elif subject.startswith("Task #"):
+                    category = "task_delegation"
+                else:
+                    category = "general"
+                if new_thread and message.thread_id is not None:
+                    analytics.record_thread_created(
+                        message.thread_id,
+                        participants=[self.id, message.recipient_id],
+                        cross_team=not same_team,
+                        linked_task_ids=[],
+                    )
+                analytics.record_message(
+                    message,
+                    same_team=same_team,
+                    cross_team=not same_team,
+                    message_category=category,
+                    linked_task_ids=linked_task_ids,
+                )
+            except Exception:
+                logger.exception("Failed to record message analytics")
 
         logger.info("TOOL: %s sent a message to %s", self.id, message.recipient_id)
         return "Message sent."
@@ -412,24 +876,43 @@ class Algonaut:
         try:
             thread: Thread = self.inbox.get_thread(thread_id)
         except ThreadNotFoundError as e:
-            raise ModelRetry("Function call failed. The thread you requested could not be found.") from e
+            raise ModelRetry(
+                "Function call failed. The thread you requested could not be found."
+            ) from e
 
         if not thread.is_participant(self):
             # Algonaut is not part of this conversation -> re-prompt LLM
             raise ModelRetry(
                 "Function call failed. You don't have permission to view this thread."
-            ) from ThreadNotAllowedError(f"{self.id} doesn't have permission to view thread {thread.id}")
+            ) from ThreadNotAllowedError(
+                f"{self.id} doesn't have permission to view thread {thread.id}"
+            )
 
         # Return transcript as tool result so it uses pydantic's own message loop
         # Mutating `self.current_context` would be invisible for the current run and thus
         #   not be included in `all_messages` after an agent run
         transcript: str = "\n\n".join(msg.to_transcript(self) for msg in thread)
         logger.debug("TOOL: Thread with id %s loaded", thread_id)
-        return (
+        output = (
             f"=== Loaded thread {thread_id} ({len(thread)} message(s)) ===\n\n"
             f"{transcript}\n\n"
             f"=== End of thread {thread_id} ==="
         )
+        analytics = self.analytics_recorder
+        if analytics is not None and analytics.enabled:
+            try:
+                analytics.record_context(
+                    operation="load_thread",
+                    thread_id=thread_id,
+                    message_count=len(thread),
+                    char_count=text_length(output),
+                    load_thread_calls=1,
+                    chars_added=text_length(output),
+                    agent_id=self.id,
+                )
+            except Exception:
+                logger.exception("Failed to record load-thread analytics")
+        return output
 
     @mark_as_tool
     def unload_thread(self, thread_id: int) -> str:
@@ -438,6 +921,7 @@ class Algonaut:
 
         # Replace result of `load_thread` tool so the call/result pairing remains intact
         found: int = 0
+        chars_removed: int = 0
         for message in self.current_context:
             if not isinstance(message, ModelRequest):
                 continue
@@ -448,8 +932,29 @@ class Algonaut:
                     and isinstance(part.content, str)
                     and f"=== Loaded thread {thread_id} " in part.content
                 ):  # Replace the tool call result with a shortened placeholder
+                    chars_removed += len(part.content)
                     part.content = f"Thread {thread_id} was loaded earlier and has since been unloaded from context."
                     found += 1
+
+        analytics = self.analytics_recorder
+        if analytics is not None and analytics.enabled:
+            try:
+                analytics.record_context(
+                    operation="unload_thread",
+                    thread_id=thread_id,
+                    message_count=len(self.current_context),
+                    char_count=sum(
+                        text_length(getattr(part, "content", None))
+                        for message in self.current_context
+                        if isinstance(message, ModelRequest)
+                        for part in message.parts
+                    ),
+                    unload_thread_calls=found,
+                    chars_removed=chars_removed,
+                    agent_id=self.id,
+                )
+            except Exception:
+                logger.exception("Failed to record unload-thread analytics")
 
         # Return the result of the tool call itself
         if not found:
@@ -492,18 +997,52 @@ class Algonaut:
         # Loop protection -> reject delegations that duplicate an existing task (same
         # assignee and description), otherwise the model can burn the orchestrator's
         # event budget with delegate -> complete -> re-delegate ping-pong.
+        analytics = self.analytics_recorder
+        analytics_enabled = analytics is not None and getattr(
+            analytics, "enabled", False
+        )
         for existing in self.orchestrator.tasks.values():
-            if existing.assignee_id == assignee_id and existing.description == description:
+            if (
+                existing.assignee_id == assignee_id
+                and existing.description == description
+            ):
                 if existing.status == TaskStatus.DONE and existing.result:
-                    raise ModelRetry(
+                    message = (
                         f"This exact task was already delegated to {assignee_id} and is complete "
                         f"(task #{existing.id}). Its result was: {existing.result[:500]!r} "
                         "Use that result, or delegate a more specific follow-up task."
                     )
-                raise ModelRetry(
-                    f"This exact task is already assigned to {assignee_id} "
-                    f"(task #{existing.id}, status: {existing.status.value}). "
-                    "Wait for its outcome or check your inbox instead of re-delegating."
+                else:
+                    message = (
+                        f"This exact task is already assigned to {assignee_id} "
+                        f"(task #{existing.id}, status: {existing.status.value}). "
+                        "Wait for its outcome or check your inbox instead of re-delegating."
+                    )
+                if analytics is not None and analytics.enabled:
+                    try:
+                        _ = analytics.record_guardrail(
+                            "DUPLICATE_DELEGATION",
+                            message=message,
+                            tool_name="delegate_task",
+                            existing_task_id=existing.id,
+                            existing_task_status=existing.status.value,
+                            tool_args_hash=sha256_text(
+                                {"assignee_id": assignee_id, "description": description}
+                            ),
+                            agent_id=self.id,
+                        )
+                    except Exception:
+                        logger.exception(
+                            "Failed to record duplicate-delegation analytics"
+                        )
+                raise GuardrailViolation(
+                    message,
+                    guardrail_type="DUPLICATE_DELEGATION",
+                    tool_name="delegate_task",
+                    args_hash=sha256_text(
+                        {"assignee_id": assignee_id, "description": description}
+                    ),
+                    event_recorded=analytics_enabled,
                 )
 
         try:
@@ -513,7 +1052,12 @@ class Algonaut:
                 description=description,
             )
         except ValueError as e:
-            raise ModelRetry("You cannot delegate this task any further, you must complete it.") from e
+            raise GuardrailViolation(
+                "You cannot delegate this task any further, you must complete it.",
+                guardrail_type="MAX_DELEGATION_DEPTH",
+                tool_name="delegate_task",
+                event_recorded=analytics_enabled,
+            ) from e
 
         # Reuse your existing inbox/thread machinery for the child's context.
         message = Message(
@@ -521,7 +1065,7 @@ class Algonaut:
             subject=f"Task #{child.id}",
             content=description,
         )
-        self.send_mail(message)
+        _ = self.send_mail(message)
         child.thread_id = message.thread_id
 
         logger.info("TOOL: %s delegated task #%s to %s", self.id, child.id, assignee_id)
@@ -542,10 +1086,30 @@ class Algonaut:
         task.status = TaskStatus.DONE
         task.result = summary
 
+        analytics = self.analytics_recorder
+        if analytics is not None and analytics.enabled:
+            try:
+                # Output tools deliberately bypass pydantic-ai's normal tool
+                # hooks, so this explicit row is the source for complete_task.
+                _ = analytics.record_tool_call(
+                    "complete_task",
+                    success=True,
+                    args={"summary": summary},
+                    result=summary,
+                    tool_kind="output",
+                    task_id=task.id,
+                    agent_id=self.id,
+                )
+                analytics.record_task_finished(
+                    task, parent_notified=task.parent_id is not None
+                )
+            except Exception:
+                logger.exception("Failed to record complete-task analytics")
+
         if task.parent_id is not None:
             # Notify the agent who assigned the task
             parent = self.orchestrator.tasks[task.parent_id]
-            self.send_mail(
+            _ = self.send_mail(
                 Message(
                     recipient_id=parent.assignee_id,
                     subject=f"Task #{task.id} complete",
@@ -576,7 +1140,7 @@ class AlgonautSettings(BaseModel):
     """
 
     # Allow arbitrary types so Pydantic doesn't check the stuff inside `ModelSettings`
-    model_config: ConfigDict = ConfigDict(arbitrary_types_allowed=True)  # pyright: ignore[reportIncompatibleVariableOverride]
+    model_config: ClassVar[ConfigDict] = ConfigDict(arbitrary_types_allowed=True)
 
     model_names: list[str] = Field(min_length=1)
     """LLMs to use (from weak to strong), as they are named in LiteLLM"""
@@ -620,7 +1184,9 @@ class Registry:
     def algonaut_by_id(cls, id: str) -> Algonaut:
         """Return the Algonaut instance based in its ID, regardless of whether the
         querier has access to that agent or not."""
-        instance: Algonaut | None = next((a for a in Registry.registry if a.id == id), None)
+        instance: Algonaut | None = next(
+            (a for a in Registry.registry if a.id == id), None
+        )
         if not instance:
             raise UnregisteredError(f"Algonaut {id} is not in the registry")
         return instance
@@ -674,7 +1240,11 @@ class Inbox:
             logger.debug("Thread lookup succeded for thread ID %s", thread_id)
             return thread
 
-        logger.error("Thread lookup failed for thread ID %s in %s's inbox", thread_id, self.querier.id)
+        logger.error(
+            "Thread lookup failed for thread ID %s in %s's inbox",
+            thread_id,
+            self.querier.id,
+        )
         raise ThreadNotFoundError(f'Thread with ID "{thread_id}" not found')
 
     def add_message(self, message: Message) -> None:
@@ -848,20 +1418,26 @@ class ThreadNotAllowedError(Exception):
 # | Capability to warn before request limit |
 # ===========================================
 # Adapted from https://pydantic.dev/docs/ai/core-concepts/agent/#wrapping-up-before-the-request-limit
-def requests_left(ctx: RunContext[Any]) -> int | None:
+def requests_left(ctx: RunContext[object]) -> int | None:
     """Calculate how many requests an agent has left in this turn. Returns `None` if the agent has no request limit."""
-    return None if settings.MAX_REQUESTS_PER_RUN is None else settings.MAX_REQUESTS_PER_RUN - ctx.usage.requests
+    return (
+        None
+        if settings.MAX_REQUESTS_PER_RUN is None
+        else settings.MAX_REQUESTS_PER_RUN - ctx.usage.requests
+    )
 
 
 @dataclass
-class WrapUpNearRequestLimit(AbstractCapability[Any]):
+class WrapUpNearRequestLimit(AbstractCapability[object]):
     """Tells the model to produce its output once few requests are left."""
 
     warn_at: int = 4
+    recorder: AnalyticsRecorder | None = None
+    agent_id: str | None = None
 
     @override
     async def before_model_request(
-        self, ctx: RunContext[Any], request_context: ModelRequestContext
+        self, ctx: RunContext[object], request_context: ModelRequestContext
     ) -> ModelRequestContext:
         left = requests_left(ctx)
         if left is not None and left <= self.warn_at:
@@ -869,12 +1445,38 @@ class WrapUpNearRequestLimit(AbstractCapability[Any]):
                 logger.info("Algonaut came within %s requests of hitting the limit", left)
             else:
                 logger.error("Agent has reached request limit")
+            if self.recorder is not None and self.recorder.enabled:
+                try:
+                    _ = self.recorder.record_guardrail(
+                        "NEAR_REQUEST_LIMIT_WARNING",
+                        message=(
+                            (
+                                f"You are {left} requests away from reaching your limit. "
+                                "Finish your answer now, using what information you have."
+                                " Your next response MUST call the `complete_task` tool, "
+                                "no matter what state your work is in."
+                            )
+                            if left == 1
+                            else f"You are {left} requests away from reaching your limit."
+                        ),
+                        action_taken="warn",
+                        requests_left=left,
+                        warn_at=self.warn_at,
+                        agent_id=self.agent_id,
+                        observed=ctx.run_step,
+                    )
+                except Exception:
+                    logger.exception("Failed to record request-limit warning analytics")
             request_context.messages.append(
                 ModelRequest(
                     [
                         UserPromptPart(
-                            f"You are {left} requests away from reaching your limit. Finish your answer now, using what information you have."
-                            + " Your next response MUST call the `complete_task` tool, no matter what state your work is in."
+                            (
+                                f"You are {left} requests away from reaching your limit. "
+                                "Finish your answer now, using what information you have."
+                                " Your next response MUST call the `complete_task` tool, "
+                                "no matter what state your work is in."
+                            )
                             if left == 1  # Add information on mandatory tool call only when there is one turn left
                             else ""
                         )
@@ -884,10 +1486,32 @@ class WrapUpNearRequestLimit(AbstractCapability[Any]):
         return request_context
 
     @override
-    async def prepare_tools(self, ctx: RunContext[Any], tool_defs: list[ToolDefinition]) -> list[ToolDefinition]:
+    async def prepare_tools(
+        self, ctx: RunContext[object], tool_defs: list[ToolDefinition]
+    ) -> list[ToolDefinition]:
         if requests_left(ctx) == 1:
             logger.debug("Only one request left, removing tool definitions...")
+            if self.recorder is not None and getattr(self.recorder, "enabled", False):
+                try:
+                    removed = [
+                        tool.name for tool in tool_defs if tool.name != "complete_task"
+                    ]
+                    if removed:
+                        _ = self.recorder.record_guardrail(
+                            "REQUEST_LIMIT_TOOLS_REMOVED",
+                            message="Only the complete_task output tool remains available.",
+                            action_taken="restrict_tools",
+                            requests_left=1,
+                            warn_at=self.warn_at,
+                            agent_id=self.agent_id,
+                            removed_tools=removed,
+                            observed=ctx.run_step,
+                        )
+                except Exception:
+                    logger.exception("Failed to record tool-removal analytics")
             for tool in tool_defs:
-                if tool.name == "complete_task":  # The agent should still be able to complete the task.
+                if (
+                    tool.name == "complete_task"
+                ):  # The agent should still be able to complete the task.
                     return [tool]
         return tool_defs

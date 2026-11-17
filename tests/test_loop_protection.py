@@ -26,7 +26,7 @@ from pydantic_ai import ModelRetry, UnexpectedModelBehavior
 
 from matura.core.algonaut import Algonaut, AlgonautSettings, Inbox, Registry, Thread
 from matura.core.orchestrator import Orchestrator
-from matura.core.tasks import TaskStatus
+from matura.core.tasks import Task, TaskStatus
 
 
 def make_settings(**overrides: Any) -> AlgonautSettings:
@@ -37,7 +37,9 @@ def make_settings(**overrides: Any) -> AlgonautSettings:
     )
 
 
-def make_agent(role: str = "alice", team: str = "team", settings: AlgonautSettings | None = None) -> Algonaut:
+def make_agent(
+    role: str = "alice", team: str = "team", settings: AlgonautSettings | None = None
+) -> Algonaut:
     return Algonaut(
         role=role,
         team=team,
@@ -136,7 +138,9 @@ class ToolLoopGuardTests(LoopProtectionTestBase):
             _ = guarded(value=1)  # Same call as guarded(1), just written differently
 
     def test_zero_limits_disable_the_guard(self) -> None:
-        _, guarded = self.make_guarded_tool(tool_streak_limit=0, tool_total_limit=0, tool_call_budget=0)
+        _, guarded = self.make_guarded_tool(
+            tool_streak_limit=0, tool_total_limit=0, tool_call_budget=0
+        )
 
         for _ in range(10):
             self.assertEqual(guarded(1), "result-1")
@@ -161,13 +165,13 @@ class RunSyncResetTests(LoopProtectionTestBase):
             )
         )
         # Simulate leftover counters from an earlier turn
-        agent._run_tool_calls = 99
-        agent._tool_totals = {"stale": 5}
+        agent.run_tool_calls = 99
+        agent.tool_totals = {"stale": 5}
 
         budgets_at_attempt: list[int] = []
 
-        def fake_agent_run(*args: Any, **kwargs: Any) -> FakeRunResult:
-            budgets_at_attempt.append(agent._run_tool_calls)
+        def fake_agent_run(*_args: Any, **_kwargs: Any) -> FakeRunResult:
+            budgets_at_attempt.append(agent.run_tool_calls)
             if len(budgets_at_attempt) == 1:
                 # First (weak) model fails -> `run_sync` escalates to the next tier
                 raise UnexpectedModelBehavior("weak model failed")
@@ -181,7 +185,7 @@ class RunSyncResetTests(LoopProtectionTestBase):
 
         # Both attempts started from a clean slate
         self.assertEqual(budgets_at_attempt, [0, 0])
-        self.assertEqual(agent._tool_totals, {})
+        self.assertEqual(agent.tool_totals, {})
 
 
 class DelegateTaskGuardTests(LoopProtectionTestBase):
@@ -190,12 +194,20 @@ class DelegateTaskGuardTests(LoopProtectionTestBase):
     @override
     def setUp(self) -> None:
         super().setUp()
-        self.alice = make_agent("alice", "team1")
-        self.bob = make_agent("bob", "team1")
-        self.eve = make_agent("eve", "team2")
+        self.alice: Algonaut = make_agent(  # pyright: ignore[reportUninitializedInstanceVariable]
+            "alice", "team1"
+        )
+        self.bob: Algonaut = make_agent(  # pyright: ignore[reportUninitializedInstanceVariable]
+            "bob", "team1"
+        )
+        self.eve: Algonaut = make_agent(  # pyright: ignore[reportUninitializedInstanceVariable]
+            "eve", "team2"
+        )
 
-        self.orchestrator = Orchestrator()
-        self.root = self.orchestrator.create_task(None, self.alice.id, "root task")
+        self.orchestrator: Orchestrator = Orchestrator()  # pyright: ignore[reportUninitializedInstanceVariable]
+        self.root: Task = self.orchestrator.create_task(  # pyright: ignore[reportUninitializedInstanceVariable]
+            None, self.alice.id, "root task"
+        )
         self.alice.orchestrator = self.orchestrator
         self.alice.current_task_id = self.root.id
 
@@ -211,7 +223,9 @@ class DelegateTaskGuardTests(LoopProtectionTestBase):
         self.assertIn("pending", str(ctx.exception))
 
     def test_identical_completed_delegation_reports_result(self) -> None:
-        child = self.orchestrator.create_task(self.root.id, self.bob.id, "review the code")
+        child = self.orchestrator.create_task(
+            self.root.id, self.bob.id, "review the code"
+        )
         child.status = TaskStatus.DONE
         child.result = "LGTM"
 

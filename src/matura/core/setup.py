@@ -7,7 +7,7 @@ Import `settings` for the env vars and `logger` for the logger.
 import logging
 from pathlib import Path
 from sys import stdout
-from typing import Literal, override
+from typing import ClassVar, Literal, override
 
 from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -22,7 +22,7 @@ class Settings(BaseSettings):
 
     # Source environment variables from the env file in the project root,
     # ignoring extra defined variables.
-    model_config: SettingsConfigDict = SettingsConfigDict(env_file=".env", extra="ignore")  # pyright: ignore[reportIncompatibleVariableOverride]
+    model_config: ClassVar[SettingsConfigDict] = SettingsConfigDict(env_file=".env", extra="ignore")
 
     # Pydantic secret strings ensure that the string is censored if it is ever shown
     LITELLM_API_KEY: SecretStr = SecretStr("litellm-placeholder")
@@ -32,6 +32,14 @@ class Settings(BaseSettings):
     SYSTEM_PROMPT_BASE: Path = Path(".")
     # How many requests an agent can make in a turn
     MAX_REQUESTS_PER_RUN: int | None = 50
+
+    # Analytics options. The output directory is only created when a
+    # recorder is explicitly exported; importing the package never touches disk.
+    ANALYTICS_ENABLED: bool = True
+    ANALYTICS_OUTPUT_DIR: Path = Path("analytics")
+    ANALYTICS_CAPTURE_CONTENT: bool = False
+    ANALYTICS_MAX_PAYLOAD_CHARS: int = 2000
+    ANALYTICS_INCLUDE_EVENTS: bool = True
 
     # Logging options
     LOG_LEVEL: Literal["DEBUG", "INFO", "WARNING", "ERROR", "FATAL"] = "INFO"
@@ -51,7 +59,14 @@ class Settings(BaseSettings):
             raise ValueError("only positive numbers are allowed, set to -1 to disable")
         return value
 
-    @field_validator("SYSTEM_PROMPT_BASE", "LOG_PATH")
+    @field_validator("ANALYTICS_MAX_PAYLOAD_CHARS")
+    @classmethod
+    def non_negative_payload_limit(cls, value: int) -> int:
+        if value < 0:
+            raise ValueError("analytics payload limit must be non-negative")
+        return value
+
+    @field_validator("SYSTEM_PROMPT_BASE", "LOG_PATH", "ANALYTICS_OUTPUT_DIR")
     @classmethod
     def resolve_path(cls, value: Path | None) -> Path | None:
         if not value:
@@ -91,7 +106,11 @@ formatter_settings: dict[str, str] = {
 
 logger = logging.getLogger(__name__)
 logger.setLevel(settings.LOG_LEVEL)
-console_formatter = ColoredFormatter(**formatter_settings)  # pyright: ignore[reportArgumentType]
+console_formatter = ColoredFormatter(
+    fmt=formatter_settings["fmt"],
+    style="{",
+    datefmt=formatter_settings["datefmt"],
+)
 
 # Logging to stdout
 console_logger = logging.StreamHandler(stdout)
@@ -103,10 +122,20 @@ logger.debug("Successfully set up console logger")
 if settings.LOG_PATH:
     # Overwrite old logs on startup
     file_logger = logging.FileHandler(settings.LOG_PATH, mode="w", encoding="utf-8")
-    file_formatter = logging.Formatter(**formatter_settings)  # pyright: ignore[reportArgumentType]
+    file_formatter = logging.Formatter(
+        fmt=formatter_settings["fmt"],
+        style="{",
+        datefmt=formatter_settings["datefmt"],
+    )
     file_logger.setFormatter(file_formatter)
     logger.addHandler(file_logger)
     logger.debug("Successfully set up file logger with path %s", settings.LOG_PATH)
 
 # === Setup information ===
 logger.debug("Set system prompt directory to %s", settings.SYSTEM_PROMPT_BASE)
+logger.info("Analytics are %s", "enabled" if settings.ANALYTICS_ENABLED else "disabled")
+if settings.ANALYTICS_CAPTURE_CONTENT:
+    logger.warning(
+        "ANALYTICS_CAPTURE_CONTENT is set to True. "
+        "This can lead to large file sizes and messages being stored in plaintext!"
+    )

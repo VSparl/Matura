@@ -5,6 +5,7 @@ from pydantic_ai.capabilities.web_fetch import WebFetch
 from pydantic_ai.capabilities.web_search import WebSearch
 from pydantic_ai_harness import Coder, FileSystem
 
+from matura.analytics import AnalyticsRecorder
 from matura.core.algonaut import Algonaut, AlgonautSettings, Registry
 from matura.core.orchestrator import Orchestrator
 from matura.core.setup import logger
@@ -12,6 +13,9 @@ from matura.core.tasks import Task
 
 SANDBOX_DIR: Path = Path(".", "sandbox")
 AGENT_PROMPT_ARGS: dict[str, str] = {"working_dir": str(SANDBOX_DIR.resolve())}
+
+# One recorder is shared by every agent and the orchestrator for this run.
+analytics: AnalyticsRecorder = AnalyticsRecorder(workflow_name="full")
 
 ceo: Algonaut = Algonaut(
     role="ceo",
@@ -25,6 +29,7 @@ ceo: Algonaut = Algonaut(
     capabilities=[
         FileSystem(root_dir=SANDBOX_DIR, read_only=True, protected_patterns=[]),
     ],
+    recorder=analytics,
 )
 
 # ================
@@ -43,6 +48,7 @@ dev_lead: Algonaut = Algonaut(
     capabilities=[
         FileSystem(root_dir=SANDBOX_DIR, read_only=True, protected_patterns=[]),
     ],
+    recorder=analytics,
 )
 
 coder: Algonaut = Algonaut(
@@ -55,9 +61,9 @@ coder: Algonaut = Algonaut(
         jinja_args=AGENT_PROMPT_ARGS,
     ),
     capabilities=[
-        # FileSystem(root_dir=SANDBOX_DIR, read_only=False, protected_patterns=[]),
         Coder(workspace=SANDBOX_DIR, subagents=[])
     ],
+    recorder=analytics,
 )
 
 reviewer: Algonaut = Algonaut(
@@ -72,6 +78,7 @@ reviewer: Algonaut = Algonaut(
     capabilities=[
         FileSystem(root_dir=SANDBOX_DIR, read_only=False, protected_patterns=[]),
     ],
+    recorder=analytics,
 )
 
 # ====================
@@ -88,9 +95,9 @@ research_lead: Algonaut = Algonaut(
         jinja_args=AGENT_PROMPT_ARGS,
     ),
     capabilities=[
-        WebSearch(native=False, local=True),  # Native search not supported by LiteLLM -> use DDG
-        WebFetch(native=False, local=True),
+        FileSystem(root_dir=SANDBOX_DIR, read_only=True, protected_patterns=[]),
     ],
+    recorder=analytics,
 )
 
 analyst: Algonaut = Algonaut(
@@ -102,6 +109,10 @@ analyst: Algonaut = Algonaut(
         system_prompt=Path("full", "research", "analyst.md"),
         jinja_args=AGENT_PROMPT_ARGS,
     ),
+    capabilities=[
+        FileSystem(root_dir=SANDBOX_DIR, read_only=False, protected_patterns=[]),
+    ],
+    recorder=analytics,
 )
 
 researcher: Algonaut = Algonaut(
@@ -113,20 +124,38 @@ researcher: Algonaut = Algonaut(
         system_prompt=Path("full", "research", "researcher.md"),
         jinja_args=AGENT_PROMPT_ARGS,
     ),
+    capabilities=[
+        WebSearch(native=False, local=True),  # Native search not supported by LiteLLM -> use DDG
+        WebFetch(native=False, local=True),
+        FileSystem(root_dir=SANDBOX_DIR, read_only=False, protected_patterns=[]),
+    ],
+    recorder=analytics,
 )
 
 # Setup
 SANDBOX_DIR.mkdir(exist_ok=True)
-orchestrator: Orchestrator = Orchestrator()
+orchestrator: Orchestrator = Orchestrator(recorder=analytics, workflow_name="full")
 
 if __name__ == "__main__":
-    if input("Run full task? [Y/n] ").lower() != "n":
-        orchestrator.init(
-            "ceo@ceo",
-            "A client needs a 'Unified Weather & Air Quality' API. They don't want to manage multiple API keys for different providers. We need to build a proxy service that aggregates data from at least two different weather APIs, normalizes the output into a single custom JSON format, and caches results for 15 minutes to save costs.",
-        )
-        result: Task = orchestrator.run()
-        print(f"{result.assignee_id} has completed the root task:\n\n{result.result}")
+    try:
+        if input("Run full task? [Y/n] ").lower() != "n":
+            orchestrator.init(
+                "ceo@ceo",
+                "A client needs a 'Unified Weather & Air Quality' API. They don't "
+                "want to manage multiple API keys for different providers. We need "
+                "to build a proxy service that aggregates data from at least two "
+                "different weather APIs, normalizes the output into a single custom "
+                "JSON format, and caches results for 15 minutes to save costs.",
+            )
+            result: Task = orchestrator.run()
+            print(
+                f"{result.assignee_id} has completed the root task:\n\n{result.result}"
+            )
+    finally:
+        # `Orchestrator.run()` exports on normal and exceptional termination;
+        # this final fallback covers setup failures before the run starts.
+        if analytics.run_record is not None and analytics.export_path is None:
+            _ = analytics.finish_and_export()
 
     sum: RunUsage = RunUsage()
     for a in Registry.registry:

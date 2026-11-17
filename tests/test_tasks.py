@@ -11,10 +11,20 @@ This file was written by AI and reviewed by a human.
 from __future__ import annotations
 
 import unittest
+from collections.abc import Callable
 from typing import override
 from unittest.mock import patch
 
-from matura.core.algonaut import Algonaut, AlgonautSettings, Inbox, Message, Registry, Thread
+from pydantic_ai.messages import ModelResponse
+
+from matura.core.algonaut import (
+    Algonaut,
+    AlgonautSettings,
+    Inbox,
+    Message,
+    Registry,
+    Thread,
+)
 from matura.core.orchestrator import Orchestrator
 from matura.core.tasks import Task, TaskExecutionEvent, TaskExecutionReason, TaskStatus
 
@@ -46,23 +56,25 @@ class FakeTurn:
         self,
         agent: Algonaut,
         calls: list[dict[str, object]],
-        behaviours: list[object] | None = None,
+        behaviours: list[Callable[[], object]] | None = None,
     ) -> None:
         self.agent: Algonaut = agent
         self.calls: list[dict[str, object]] = calls
-        self.behaviours: list[object] = list(behaviours or [])
+        self.behaviours: list[Callable[[], object]] = list(behaviours or [])
 
     def __call__(self, prompt: str, *args: object, **kwargs: object) -> object:
         self.calls.append({"agent": self.agent.id, "prompt": prompt, "kwargs": kwargs})
         if self.behaviours:
             behaviour = self.behaviours.pop(0)
-            behaviour()
+            _ = behaviour()
         return object()
 
 
 class TaskModelTests(unittest.TestCase):
     def test_task_defaults(self) -> None:
-        task = Task(id=1, parent_id=None, assignee_id="alice@firm", description="do it", depth=0)
+        task = Task(
+            id=1, parent_id=None, assignee_id="alice@firm", description="do it", depth=0
+        )
 
         self.assertEqual(task.status, TaskStatus.PENDING)
         self.assertIsNone(task.result)
@@ -113,7 +125,10 @@ class TaskCreationTests(unittest.TestCase):
         self.assertEqual(orchestrator.root_task_id, 0)
         self.assertEqual(orchestrator.tasks[0].assignee_id, "ceo@firm")
         self.assertEqual(orchestrator.tasks[0].status, TaskStatus.PENDING)
-        self.assertEqual(orchestrator.queue, [TaskExecutionEvent(task_id=0, reason=TaskExecutionReason.NEW_TASK)])
+        self.assertEqual(
+            orchestrator.queue,
+            [TaskExecutionEvent(task_id=0, reason=TaskExecutionReason.NEW_TASK)],
+        )
 
 
 class OrchestratorTurnTests(unittest.TestCase):
@@ -123,18 +138,36 @@ class OrchestratorTurnTests(unittest.TestCase):
         Inbox.all_threads.clear()
         Thread.next_thread_id = 0
 
-        self.settings = make_settings()
-        self.ceo = make_agent("ceo", "firm", self.settings)
-        self.lead = make_agent("lead", "dev", self.settings)
-        self.coder = make_agent("coder", "dev", self.settings)
+        self.settings: AlgonautSettings = make_settings()  # pyright: ignore[reportUninitializedInstanceVariable]
+        self.ceo: Algonaut = make_agent(  # pyright: ignore[reportUninitializedInstanceVariable]
+            "ceo", "firm", self.settings
+        )
+        self.lead: Algonaut = make_agent(  # pyright: ignore[reportUninitializedInstanceVariable]
+            "lead", "dev", self.settings
+        )
+        self.coder: Algonaut = make_agent(  # pyright: ignore[reportUninitializedInstanceVariable]
+            "coder", "dev", self.settings
+        )
 
     def test_turn_prompt_depends_on_reason(self) -> None:
         orchestrator = Orchestrator()
-        task = Task(id=0, parent_id=None, assignee_id="coder@dev", description="write tests", depth=0)
+        task = Task(
+            id=0,
+            parent_id=None,
+            assignee_id="coder@dev",
+            description="write tests",
+            depth=0,
+        )
 
-        new_task_prompt = orchestrator._generate_turn_prompt(task, TaskExecutionReason.NEW_TASK)
-        child_done_prompt = orchestrator._generate_turn_prompt(task, TaskExecutionReason.CHILD_DONE)
-        child_failed_prompt = orchestrator._generate_turn_prompt(task, TaskExecutionReason.CHILD_FAILED)
+        new_task_prompt = orchestrator._generate_turn_prompt(
+            task, TaskExecutionReason.NEW_TASK
+        )
+        child_done_prompt = orchestrator._generate_turn_prompt(
+            task, TaskExecutionReason.CHILD_DONE
+        )
+        child_failed_prompt = orchestrator._generate_turn_prompt(
+            task, TaskExecutionReason.CHILD_FAILED
+        )
 
         self.assertIn("write tests", new_task_prompt)
         self.assertIn("delegate_task", new_task_prompt)
@@ -147,13 +180,17 @@ class OrchestratorTurnTests(unittest.TestCase):
         task = orchestrator.create_task(None, self.coder.id, "write tests")
 
         # Give the task a thread so we can verify it is loaded as message history.
-        message = Message(recipient_id=self.coder.id, subject="Task #0", content="write tests")
+        message = Message(
+            recipient_id=self.coder.id, subject="Task #0", content="write tests"
+        )
         message.sender_id = self.ceo.id
         self.coder.inbox.add_message(message)
         task.thread_id = message.thread_id
 
         orchestrator.root_task_id = task.id
-        orchestrator.queue.append(TaskExecutionEvent(task_id=task.id, reason=TaskExecutionReason.NEW_TASK))
+        orchestrator.queue.append(
+            TaskExecutionEvent(task_id=task.id, reason=TaskExecutionReason.NEW_TASK)
+        )
 
         calls: list[dict[str, object]] = []
         fake_turn = FakeTurn(self.coder, calls)
@@ -165,12 +202,18 @@ class OrchestratorTurnTests(unittest.TestCase):
         self.assertEqual(calls[0]["agent"], self.coder.id)
 
         prompt = calls[0]["prompt"]
-        self.assertIsInstance(prompt, str)
+        assert isinstance(prompt, str)
         self.assertIn("write tests", prompt)
         self.assertIn("delegate_task", prompt)
 
         kwargs = calls[0]["kwargs"]
-        history = kwargs["message_history"]
+        assert isinstance(kwargs, dict)
+        raw_history = kwargs["message_history"]
+        assert isinstance(raw_history, list)
+        history: list[ModelResponse] = []
+        for message in raw_history:
+            assert isinstance(message, ModelResponse)
+            history.append(message)
         self.assertEqual(len(history), 1)
         self.assertIsNone(history[0].conversation_id)
 
@@ -178,7 +221,9 @@ class OrchestratorTurnTests(unittest.TestCase):
         orchestrator = Orchestrator()
         task = orchestrator.create_task(None, self.coder.id, "will fail")
         orchestrator.root_task_id = task.id
-        orchestrator.queue.append(TaskExecutionEvent(task_id=task.id, reason=TaskExecutionReason.NEW_TASK))
+        orchestrator.queue.append(
+            TaskExecutionEvent(task_id=task.id, reason=TaskExecutionReason.NEW_TASK)
+        )
 
         with patch.object(self.coder, "run_sync", return_value=None):
             _ = orchestrator.run()
@@ -198,7 +243,11 @@ class OrchestratorTurnTests(unittest.TestCase):
         self.assertEqual(child.status, TaskStatus.FAILED)
         self.assertEqual(
             orchestrator.queue,
-            [TaskExecutionEvent(task_id=root.id, reason=TaskExecutionReason.CHILD_FAILED)],
+            [
+                TaskExecutionEvent(
+                    task_id=root.id, reason=TaskExecutionReason.CHILD_FAILED
+                )
+            ],
         )
 
 
@@ -209,11 +258,17 @@ class TaskToolTests(unittest.TestCase):
         Inbox.all_threads.clear()
         Thread.next_thread_id = 0
 
-        self.settings = make_settings()
-        self.ceo = make_agent("ceo", "firm", self.settings)
-        self.coder = make_agent("coder", "dev", self.settings)
+        self.settings: AlgonautSettings = make_settings()  # pyright: ignore[reportUninitializedInstanceVariable]
+        self.ceo: Algonaut = make_agent(  # pyright: ignore[reportUninitializedInstanceVariable]
+            "ceo", "firm", self.settings
+        )
+        self.coder: Algonaut = make_agent(  # pyright: ignore[reportUninitializedInstanceVariable]
+            "coder", "dev", self.settings
+        )
 
-    def _active_agent(self, agent: Algonaut, orchestrator: Orchestrator, task: Task) -> Algonaut:
+    def _active_agent(
+        self, agent: Algonaut, orchestrator: Orchestrator, task: Task
+    ) -> Algonaut:
         agent.orchestrator = orchestrator
         agent.current_task_id = task.id
         return agent
@@ -236,7 +291,9 @@ class TaskToolTests(unittest.TestCase):
         self.assertIsNotNone(child.thread_id)
         self.assertEqual(result, "Delegated task #1 to coder@dev.")
 
-        thread = Inbox.all_threads[child.thread_id]
+        child_thread_id = child.thread_id
+        assert child_thread_id is not None
+        thread = Inbox.all_threads[child_thread_id]
         self.assertEqual(thread[0].content, "write the code")
 
     def test_delegate_task_enqueues_child_event(self) -> None:
@@ -244,7 +301,7 @@ class TaskToolTests(unittest.TestCase):
         root = orchestrator.create_task(None, self.ceo.id, "top task")
         _ = self._active_agent(self.ceo, orchestrator, root)
 
-        self.ceo.delegate_task(self.coder.id, "write the code")
+        _ = self.ceo.delegate_task(self.coder.id, "write the code")
 
         self.assertEqual(
             orchestrator.queue,
@@ -291,10 +348,16 @@ class OrchestrationFlowTests(unittest.TestCase):
         Inbox.all_threads.clear()
         Thread.next_thread_id = 0
 
-        self.settings = make_settings()
-        self.ceo = make_agent("ceo", "firm", self.settings)
-        self.lead = make_agent("lead", "dev", self.settings)
-        self.coder = make_agent("coder", "dev", self.settings)
+        self.settings: AlgonautSettings = make_settings()  # pyright: ignore[reportUninitializedInstanceVariable]
+        self.ceo: Algonaut = make_agent(  # pyright: ignore[reportUninitializedInstanceVariable]
+            "ceo", "firm", self.settings
+        )
+        self.lead: Algonaut = make_agent(  # pyright: ignore[reportUninitializedInstanceVariable]
+            "lead", "dev", self.settings
+        )
+        self.coder: Algonaut = make_agent(  # pyright: ignore[reportUninitializedInstanceVariable]
+            "coder", "dev", self.settings
+        )
 
     def test_full_delegation_flow_visits_every_agent(self) -> None:
         orchestrator = Orchestrator()

@@ -3,17 +3,39 @@ from __future__ import annotations
 from pydantic_ai import AgentRunResult, ModelMessage
 from pydantic_ai.exceptions import UsageLimitExceeded
 
+from matura.analytics.events import AnalyticsTurnContext
+from matura.analytics.recorder import AnalyticsRecorder
 from matura.core.algonaut import Algonaut, Registry
-from matura.core.setup import logger
+from matura.core.setup import logger, settings
 from matura.core.tasks import Task, TaskExecutionEvent, TaskExecutionReason, TaskStatus
 
 
+def _context_char_count(messages: list[ModelMessage] | None) -> int:
+    total = 0
+    for message in messages or []:
+        for part in getattr(message, "parts", []) or []:
+            content = getattr(part, "content", None)
+            total += len(content) if isinstance(content, str) else 0
+    return total
+
+
 class Orchestrator:
-    def __init__(self, max_depth: int = 3, max_events: int = 50) -> None:
+    def __init__(
+        self,
+        max_depth: int = 3,
+        max_events: int = 50,
+        *,
+        recorder: AnalyticsRecorder | None = None,
+        workflow_name: str = "orchestrator",
+        export_analytics: bool = True,
+        **kwargs: object,
+    ) -> None:
         """Task orchestrator.
 
         max_depth: maximum delegation depth for tasks.
         max_events: maximum numbers of events allowed in one task loop.
+        recorder: optional shared `AnalyticsRecorder`. Analytics is
+            observational and never changes queue/task semantics.
         """
         self.tasks: dict[int, Task] = {}
         self.queue: list[TaskExecutionEvent] = []
@@ -22,6 +44,24 @@ class Orchestrator:
         self._next_task_id: int = 0
         self.root_task_id: int | None = None
 
+        candidate_recorder = kwargs.pop("analytics_recorder", None) or kwargs.pop(
+            "analytics", None
+        )
+        analytics_recorder = recorder or (
+            candidate_recorder
+            if isinstance(candidate_recorder, AnalyticsRecorder)
+            else None
+        )
+        if "auto_export" in kwargs:
+            export_analytics = bool(kwargs.pop("auto_export"))
+        self.recorder: AnalyticsRecorder | None = analytics_recorder
+        self.analytics_recorder: AnalyticsRecorder | None = analytics_recorder
+        self.workflow_name: str = workflow_name
+        self.export_analytics: bool = bool(export_analytics)
+        self._run_active: bool = False
+        self._max_events_reached: bool = False
+        self._exported: bool = False
+
     def init(self, assignee_id: str, description: str) -> None:
         """Create the root task."""
         root = self.create_task(None, assignee_id, description)
@@ -29,15 +69,115 @@ class Orchestrator:
         self.queue.append(TaskExecutionEvent(task_id=root.id, reason=TaskExecutionReason.NEW_TASK))
 
     def run(self) -> Task:
-        """Run the orchestration loop to solve tasks"""
+        """Run the orchestration loop to solve tasks."""
+        analytics = self.recorder
+        if analytics is None:
+            # Be forgiving when agents received the recorder but the
+            # orchestrator did not: adopt the shared recorder explicitly.
+            analytics = next(
+                (
+                    getattr(agent, "analytics_recorder", None)
+                    for agent in Registry.registry
+                    if getattr(agent, "analytics_recorder", None) is not None
+                ),
+                None,
+            )
+            self.recorder = analytics
+            self.analytics_recorder = analytics
         steps: int = 0
-        while self.queue and steps < self.max_events:
-            event = self.queue.pop(0)
-            self._run_agent_turn(event)
-            steps += 1
+        run_error: BaseException | None = None
+        run_started: bool = False
+        try:
+            if analytics is not None and analytics.enabled:
+                try:
+                    if analytics.run_record is None:
+                        _ = analytics.start_run(
+                            workflow_name=self.workflow_name,
+                            config={
+                                "max_depth": self.max_depth,
+                                "max_events": self.max_events,
+                                "max_requests_per_run": settings.MAX_REQUESTS_PER_RUN,
+                            },
+                        )
+                    run_started = True
+                    # Include agents that were built before this orchestrator
+                    # received its recorder, so summaries contain every agent.
+                    for agent in Registry.registry:
+                        _ = analytics.register_agent(
+                            agent.id, agent.role, agent.team, agent.description
+                        )
+                        if agent.analytics_recorder is None:
+                            agent.analytics_recorder = analytics
+                            agent.recorder = analytics
+                except Exception:
+                    logger.exception("Failed to initialise run analytics")
 
-        # root_task_id is set in init
-        return self.tasks[self.root_task_id]  # pyright: ignore[reportArgumentType]
+            self._run_active = True
+            while self.queue and steps < self.max_events:
+                event = self.queue.pop(0)
+                self._run_agent_turn(event)
+                steps += 1
+
+            self._max_events_reached = bool(self.queue and steps >= self.max_events)
+            # root_task_id is set in init
+            if self.root_task_id is None:
+                raise RuntimeError(
+                    "orchestrator was run before init() created a root task"
+                )
+            return self.tasks[self.root_task_id]
+        except BaseException as error:
+            run_error = error
+            if analytics is not None and analytics.enabled:
+                try:
+                    _ = analytics.record_run_error(error)
+                except Exception:
+                    logger.exception("Failed to record run error analytics")
+            raise
+        finally:
+            self._run_active = False
+            if analytics is not None and analytics.enabled and run_started:
+                try:
+                    root = (
+                        self.tasks.get(self.root_task_id)
+                        if self.root_task_id is not None
+                        else None
+                    )
+                    if run_error is not None:
+                        stop_reason = "error"
+                    elif self._max_events_reached:
+                        stop_reason = "max_events"
+                    elif self.queue:
+                        stop_reason = "stopped"
+                    else:
+                        stop_reason = "queue_empty"
+                    statuses = [task.status.value for task in self.tasks.values()]
+                    _ = analytics.finish_run(
+                        root_task_status=(
+                            root.status.value if root is not None else ""
+                        ),
+                        root_result_length=(
+                            len(root.result or "") if root is not None else 0
+                        ),
+                        stop_reason=stop_reason,
+                        max_events_reached=self._max_events_reached,
+                        terminal_tasks=sum(
+                            1 for status in statuses if status in {"done", "failed"}
+                        ),
+                        non_terminal_tasks=sum(
+                            1
+                            for status in statuses
+                            if status in {"pending", "in_progress"}
+                        ),
+                    )
+                    if (
+                        self.export_analytics
+                        and analytics.auto_export
+                        and not self._exported
+                    ):
+                        _ = analytics.export()
+                        self._exported = True
+                except Exception:
+                    logger.exception("Failed to finalise/export run analytics")
 
     def create_task(
         self,
@@ -48,7 +188,25 @@ class Orchestrator:
         # Set task depth and ensure it doesn't cross the threshold
         depth = 0 if parent_id is None else self.tasks[parent_id].depth + 1
         if depth > self.max_depth:
-            logger.warning("Attempt to create task from #%s rejected due to depth limit of %s", depth, self.max_depth)
+            logger.warning(
+                "Attempt to create task from #%s rejected due to depth limit of %s",
+                depth,
+                self.max_depth,
+            )
+            analytics = self.recorder
+            if analytics is not None and analytics.enabled:
+                try:
+                    _ = analytics.record_guardrail(
+                        "MAX_DELEGATION_DEPTH",
+                        message="maximum delegation depth reached",
+                        action_taken="reject",
+                        limit_name="max_depth",
+                        threshold=self.max_depth,
+                        observed=depth,
+                        existing_task_id=parent_id,
+                    )
+                except Exception:
+                    logger.exception("Failed to record max-depth analytics")
             raise ValueError("maximum delegation depth reached")
 
         task = Task(
@@ -65,10 +223,17 @@ class Orchestrator:
             # Root task is already enqueued in `init()`, so don't schedule it twice
             self.queue.append(TaskExecutionEvent(task_id=task.id, reason=TaskExecutionReason.NEW_TASK))
 
+        analytics = self.recorder
+        if analytics is not None and analytics.enabled:
+            try:
+                analytics.record_task_created(task)
+            except Exception:
+                logger.exception("Failed to record task-created analytics")
+
         logger.debug("Task %s created as child of task %s", task.id, task.parent_id)
         return task
 
-    def _task_context(self, agent: Algonaut, task: Task) -> list[ModelMessage]:
+    def task_context(self, agent: Algonaut, task: Task) -> list[ModelMessage]:
         """Create the context needed for the task from the conversation from which it originated."""
         if task.thread_id is None:
             # No history to load
@@ -89,52 +254,197 @@ class Orchestrator:
             )
         if reason == TaskExecutionReason.CHILD_DONE:
             return (
-                "A subtask you delegated has completed. Use `check_inbox` and "
+                f"A subtask you delegated has completed (Task #{task.id}). Use `check_inbox` and "
                 "`load_thread` to read the result. Then delegate a follow-up, "
                 "request a correction by delegating another subtask, or call "
                 "`complete_task` if your overall task is done."
             )
         return "A subtask you delegated failed. Inspect your inbox and decide how to recover."
 
+    def _turn_has_tool(self, turn_id: int | None, tool_name: str) -> bool:
+        analytics = self.recorder
+        if analytics is None or turn_id is None:
+            return False
+        for event in analytics.events:
+            if event.turn_id != turn_id:
+                continue
+            if event.payload.get("tool_name") == tool_name:
+                return True
+        return False
+
     def _run_agent_turn(self, event: TaskExecutionEvent) -> None:
         """Run one agent turn in which a concrete task gets digested."""
         task: Task = self.tasks[event.task_id]
+        task_status_before = task.status.value
         task.status = TaskStatus.IN_PROGRESS
         agent: Algonaut = Registry.algonaut_by_id(task.assignee_id)
+
+        analytics = self.recorder
+        if analytics is not None and agent.analytics_recorder is None:
+            agent.analytics_recorder = analytics
+            agent.recorder = analytics
 
         # Attach necessary objects and references for this turn
         agent.orchestrator = self
         agent.current_task_id = task.id
 
         # Call agent using built prompt and history
-        history: list[ModelMessage] = self._task_context(agent, task)
+        history: list[ModelMessage] = self.task_context(agent, task)
         prompt: str = self._generate_turn_prompt(task, event.reason)
+        turn_id: int | None = None
+        result: AgentRunResult[object] | None = None
+        request_limit_hit: bool = False
+        outcome: str = "incomplete"
+        if analytics is not None and analytics.enabled:
+            try:
+                turn_id = analytics.start_turn(
+                    agent_id=agent.id,
+                    role=agent.role,
+                    team=agent.team,
+                    task_id=task.id,
+                    reason=event.reason.value,
+                    model_index_start=agent.model_index,
+                    model_name=agent.current_model_string,
+                    context_messages_start=len(history),
+                    context_char_count_start=_context_char_count(history),
+                    task_status_before=task_status_before,
+                )
+                agent.analytics_turn_id = turn_id
+                agent.analytics_turn = AnalyticsTurnContext(
+                    turn_id=turn_id,
+                    task_id=task.id,
+                    agent_id=agent.id,
+                    role=agent.role,
+                    team=agent.team,
+                    reason=event.reason.value,
+                )
+                analytics.set_active_turn(turn_id)
+            except Exception:
+                logger.exception("Failed to start turn analytics")
+
         try:
-            result: AgentRunResult | None = agent.run_sync(prompt, message_history=history)
-        except UsageLimitExceeded:
-            if task.status != TaskStatus.DONE:
+            try:
+                result = agent.run_sync(prompt, message_history=history)
+            except UsageLimitExceeded as error:
+                request_limit_hit = True
+                outcome = "request_limit_exceeded"
+                if analytics is not None and analytics.enabled:
+                    try:
+                        _ = analytics.record_guardrail(
+                            "REQUEST_LIMIT_EXCEEDED",
+                            message=str(error),
+                            severity="error",
+                            action_taken="abort",
+                            task_already_done=task.status == TaskStatus.DONE,
+                        )
+                        setattr(error, "_analytics_guardrail_recorded", True)
+                    except Exception:
+                        logger.exception("Failed to record request-limit analytics")
+                if task.status != TaskStatus.DONE:
+                    raise
+                # Task status could have been set to completed in the very last tool call before the usage limit
+                logger.warning(
+                    "Request limit reached *after* task #%s was completed -> accepting result",
+                    task.id,
+                )
+                result = None
+            except BaseException as error:
+                outcome = "error"
+                if not bool(getattr(error, "_analytics_guardrail_recorded", False)):
+                    if analytics is not None and analytics.enabled:
+                        try:
+                            _ = analytics.record_guardrail(
+                                "AGENT_RUN_ERROR",
+                                message=str(error),
+                                severity="error",
+                                action_taken="abort",
+                                error_type=type(error).__name__,
+                            )
+                            setattr(error, "_analytics_guardrail_recorded", True)
+                        except Exception:
+                            logger.exception("Failed to record agent-error analytics")
                 raise
-            # Task status could have been set to completed in the very last tool call before the usage limit
-            logger.warning("Request limit reached *after* task #%s was completed -> accepting result", task.id)
-            result = None
+
+            if result is None and task.status != TaskStatus.DONE:
+                task.status = TaskStatus.FAILED
+                task.result = "agent returned no response"
+
+            if task.parent_id is not None and task.status in (
+                TaskStatus.DONE,
+                TaskStatus.FAILED,
+            ):
+                if task.status == TaskStatus.DONE:
+                    reason = TaskExecutionReason.CHILD_DONE
+                    logger.info(
+                        "%s has completed a task: %s", task.assignee_id, task.result
+                    )
+                else:
+                    reason = TaskExecutionReason.CHILD_FAILED
+
+                if analytics is not None and analytics.enabled:
+                    try:
+                        analytics.record_task_finished(task, parent_notified=True)
+                    except Exception:
+                        logger.exception("Failed to record task-finished analytics")
+                # Notify parent using new task that this one has finished
+                self.queue.append(
+                    TaskExecutionEvent(task_id=task.parent_id, reason=reason)
+                )
+            elif task.parent_id is None and task.status == TaskStatus.DONE:
+                if analytics is not None and analytics.enabled:
+                    try:
+                        analytics.record_task_finished(task, parent_notified=False)
+                    except Exception:
+                        logger.exception("Failed to record task-finished analytics")
+                logger.info("Root task completed.")
+            elif task.status == TaskStatus.FAILED and task.parent_id is None:
+                if analytics is not None and analytics.enabled:
+                    try:
+                        analytics.record_task_finished(task, parent_notified=False)
+                    except Exception:
+                        logger.exception("Failed to record task-finished analytics")
+
+            if task.status == TaskStatus.DONE:
+                outcome = "done"
+            elif task.status == TaskStatus.FAILED:
+                outcome = "failed"
+            elif request_limit_hit:
+                outcome = "request_limit_exceeded"
+            else:
+                outcome = "incomplete"
         finally:
-            # No task-related tool should calls work outside of a turn
+            # No task-related tool calls should work outside of a turn
             agent.orchestrator = None
             agent.current_task_id = None
-
-        if result is None and task.status != TaskStatus.DONE:
-            task.status = TaskStatus.FAILED
-            task.result = "agent returned no response"
-
-        if task.parent_id is not None and task.status in (TaskStatus.DONE, TaskStatus.FAILED):
-            if task.status == TaskStatus.DONE:
-                reason = TaskExecutionReason.CHILD_DONE
-                logger.info("%s has completed a task: %s", task.assignee_id, task.result)
-            else:
-                reason = TaskExecutionReason.CHILD_FAILED
-
-            # Notify parent using new task that this one has finished
-            self.queue.append(TaskExecutionEvent(task_id=task.parent_id, reason=reason))
-
-        if task.parent_id is None and task.status == TaskStatus.DONE:  # pyright: ignore[reportUnnecessaryComparison]
-            logger.info("Root task completed.")
+            if analytics is not None and analytics.enabled:
+                try:
+                    complete_called = self._turn_has_tool(turn_id, "complete_task")
+                    analytics.finish_turn(
+                        turn_id,
+                        outcome=outcome,
+                        task_status_after=task.status.value,
+                        model_index_end=agent.model_index,
+                        context_messages_end=len(agent.current_context),
+                        context_char_count_end=_context_char_count(
+                            agent.current_context
+                        ),
+                        request_limit_hit=request_limit_hit,
+                        model_escalated=any(
+                            event.payload.get("guardrail_type") == "MODEL_ESCALATION"
+                            for event in analytics.events
+                            if event.turn_id == turn_id
+                        ),
+                        plain_text_output=bool(
+                            result is not None
+                            and isinstance(getattr(result, "output", None), str)
+                            and not complete_called
+                        ),
+                        complete_task_called=complete_called,
+                    )
+                except Exception:
+                    logger.exception("Failed to finish turn analytics")
+                finally:
+                    agent.analytics_turn_id = None
+                    agent.analytics_turn = None
+                    if analytics.active_turn_id == turn_id:
+                        analytics.set_active_turn(None)

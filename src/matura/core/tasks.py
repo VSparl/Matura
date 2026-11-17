@@ -11,12 +11,14 @@ class TaskStatus(Enum):
     DONE = "done"
     FAILED = "failed"
 
+
 class TaskExecutionReason(Enum):
     """Reasons for the task execution"""
 
     NEW_TASK = "new_task"
     CHILD_DONE = "child_done"
     CHILD_FAILED = "child_failed"
+
 
 class Task(BaseModel):
     """Basic unit of work."""

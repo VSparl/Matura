@@ -14,7 +14,14 @@ import unittest
 from datetime import datetime, timezone
 from typing import override
 
-from pydantic_ai import ModelMessage, ModelRequest, ModelResponse, ModelRetry, TextPart, ToolReturnPart
+from pydantic_ai import (
+    ModelMessage,
+    ModelRequest,
+    ModelResponse,
+    ModelRetry,
+    TextPart,
+    ToolReturnPart,
+)
 
 from matura.core.algonaut import (
     Algonaut,
@@ -41,6 +48,14 @@ def make_agent(role: str, team: str, description: str | None = None) -> Algonaut
     )
 
 
+def response_text(response: ModelMessage) -> str:
+    """Return the text from a single-part model response."""
+    assert isinstance(response, ModelResponse)
+    part = response.parts[0]
+    assert isinstance(part, TextPart)
+    return part.content
+
+
 class AlgonautCommunicationTest(unittest.TestCase):
     """Structure: two agents in one team, one agent in another team."""
 
@@ -52,9 +67,15 @@ class AlgonautCommunicationTest(unittest.TestCase):
         Thread.next_thread_id = 0
 
         # Not defined in __init__
-        self.alice: Algonaut = make_agent("alice", "team1")  # pyright: ignore[reportUninitializedInstanceVariable]
-        self.bob: Algonaut = make_agent("bob", "team1")  # pyright: ignore[reportUninitializedInstanceVariable]
-        self.eve: Algonaut = make_agent("eve", "team2")  # pyright: ignore[reportUninitializedInstanceVariable]
+        self.alice: Algonaut = make_agent(  # pyright: ignore[reportUninitializedInstanceVariable]
+            "alice", "team1"
+        )
+        self.bob: Algonaut = make_agent(  # pyright: ignore[reportUninitializedInstanceVariable]
+            "bob", "team1"
+        )
+        self.eve: Algonaut = make_agent(  # pyright: ignore[reportUninitializedInstanceVariable]
+            "eve", "team2"
+        )
 
     def send_message(
         self,
@@ -71,7 +92,7 @@ class AlgonautCommunicationTest(unittest.TestCase):
             subject=subject,
             content=content,
         )
-        sender.send_mail(message)
+        _ = sender.send_mail(message)
         return message
 
 
@@ -80,7 +101,9 @@ class IndexAlgonautTests(AlgonautCommunicationTest):
         output: str = self.alice.index_algonauts()
 
         self.assertIn("bob@team1", output)
-        self.assertIn(f"{self.alice.id}: {self.alice.description} (this is you)", output)
+        self.assertIn(
+            f"{self.alice.id}: {self.alice.description} (this is you)", output
+        )
         self.assertNotIn("eve@team2", output)
 
     def test_all_index_shows_other_teams_and_identifies_self(self) -> None:
@@ -88,7 +111,9 @@ class IndexAlgonautTests(AlgonautCommunicationTest):
 
         self.assertIn("bob@team1", output)
         self.assertIn("eve@team2", output)
-        self.assertIn(f"{self.alice.id}: {self.alice.description} (this is you)", output)
+        self.assertIn(
+            f"{self.alice.id}: {self.alice.description} (this is you)", output
+        )
 
     def test_leads_see_other_leads_and_identify_self(self) -> None:
         lead_team1: Algonaut = make_agent("lead", "team1")
@@ -97,7 +122,9 @@ class IndexAlgonautTests(AlgonautCommunicationTest):
         output: str = lead_team1.index_algonauts()
 
         self.assertIn(lead_team2.id, output)
-        self.assertIn(f"{lead_team1.id}: {lead_team1.description} (this is you)", output)
+        self.assertIn(
+            f"{lead_team1.id}: {lead_team1.description} (this is you)", output
+        )
         self.assertNotIn(self.eve.id, output)
 
 
@@ -114,13 +141,15 @@ class SendMailTests(AlgonautCommunicationTest):
         self.assertIsNotNone(message.thread_id)
 
         # message.thread_id is not None by now
-        thread: Thread = Inbox.all_threads[message.thread_id]  # pyright: ignore[reportArgumentType]
+        thread_id = message.thread_id
+        assert thread_id is not None
+        thread: Thread = Inbox.all_threads[thread_id]
         self.assertEqual(len(thread), 1)
         self.assertIs(thread[0], message)
 
         # Both participants' inboxes should point at the same Thread object
-        self.assertIs(self.alice.inbox.get_thread(message.thread_id), thread)  # pyright: ignore[reportArgumentType]
-        self.assertIs(self.bob.inbox.get_thread(message.thread_id), thread)  # pyright: ignore[reportArgumentType]
+        self.assertIs(self.alice.inbox.get_thread(thread_id), thread)
+        self.assertIs(self.bob.inbox.get_thread(thread_id), thread)
         self.assertEqual(len(self.alice.inbox), 1)
         self.assertEqual(len(self.bob.inbox), 1)
 
@@ -128,17 +157,24 @@ class SendMailTests(AlgonautCommunicationTest):
         self.assertEqual(len(self.eve.inbox), 0)
 
     def test_sending_the_same_message_twice_does_not_duplicate_it(self) -> None:
-        message: Message = Message(recipient_id="bob@team1", subject="hello", content="hi bob")
+        message: Message = Message(
+            recipient_id="bob@team1", subject="hello", content="hi bob"
+        )
 
-        self.alice.send_mail(message)
-        self.alice.send_mail(message)
+        _ = self.alice.send_mail(message)
+        _ = self.alice.send_mail(message)
 
-        thread: Thread = Inbox.all_threads[message.thread_id]  # pyright: ignore[reportArgumentType]
+        thread_id = message.thread_id
+        assert thread_id is not None
+        thread: Thread = Inbox.all_threads[thread_id]
         self.assertEqual(len(thread), 1)
 
     def test_reply_appends_to_existing_thread(self) -> None:
-        first: Message = self.send_message(self.alice, "bob@team1", subject="hello", content="hi bob")
-        thread_id: int | None = first.thread_id
+        first: Message = self.send_message(
+            self.alice, "bob@team1", subject="hello", content="hi bob"
+        )
+        thread_id = first.thread_id
+        assert thread_id is not None
 
         reply: Message = self.send_message(
             self.bob,
@@ -151,7 +187,7 @@ class SendMailTests(AlgonautCommunicationTest):
         self.assertEqual(reply.sender_id, "bob@team1")
         self.assertEqual(reply.thread_id, thread_id)
 
-        thread: Thread = Inbox.all_threads[thread_id]  # pyright: ignore[reportArgumentType]
+        thread: Thread = Inbox.all_threads[thread_id]
         self.assertEqual(len(thread), 2)
         self.assertIs(thread[0], first)
         self.assertIs(thread[1], reply)
@@ -159,7 +195,9 @@ class SendMailTests(AlgonautCommunicationTest):
 
 class CheckInboxTests(AlgonautCommunicationTest):
     def test_check_inbox_shows_only_participating_threads(self) -> None:
-        message: Message = self.send_message(self.alice, "bob@team1", subject="hello", content="hi bob")
+        message: Message = self.send_message(
+            self.alice, "bob@team1", subject="hello", content="hi bob"
+        )
 
         alice_view: str = self.alice.check_inbox()
         bob_view: str = self.bob.check_inbox()
@@ -175,7 +213,9 @@ class CheckInboxTests(AlgonautCommunicationTest):
         self.assertEqual(eve_view.strip(), "")
 
     def test_check_inbox_truncates_message_preview(self) -> None:
-        _ = self.send_message(self.alice, "bob@team1", subject="long", content="x" * 100)
+        _ = self.send_message(
+            self.alice, "bob@team1", subject="long", content="x" * 100
+        )
 
         output: str = self.alice.check_inbox(truncate_limit=10)
 
@@ -186,13 +226,15 @@ class CheckInboxTests(AlgonautCommunicationTest):
 class LoadThreadTests(AlgonautCommunicationTest):
     def test_load_thread_unknown_id_raises(self) -> None:
         with self.assertRaises(ModelRetry):
-            self.alice.load_thread(999)
+            _ = self.alice.load_thread(999)
 
     def test_load_thread_non_participant_raises(self) -> None:
         message: Message = self.send_message(self.alice, "bob@team1")
 
+        thread_id = message.thread_id
+        assert thread_id is not None
         with self.assertRaises(ModelRetry):
-            self.eve.load_thread(message.thread_id)
+            _ = self.eve.load_thread(thread_id)
 
     def test_unload_thread_replaces_tool_call_result(self) -> None:
         # A transcript only enters `current_context` through pydantic-ai's run loop
@@ -207,8 +249,9 @@ class LoadThreadTests(AlgonautCommunicationTest):
         result: str = self.alice.unload_thread(0)
 
         self.assertEqual(result, "Transcript of thread 0 unloaded (1 occurrence(s)).")
-        self.assertIn("has since been unloaded", part.content)  # pyright: ignore[reportArgumentType]
-        self.assertNotIn("=== Loaded thread 0", part.content)  # pyright: ignore[reportArgumentType]
+        assert isinstance(part.content, str)
+        self.assertIn("has since been unloaded", part.content)
+        self.assertNotIn("=== Loaded thread 0", part.content)
         # The message containing the part stays in the context, only the content is rewritten
         self.assertEqual(len(self.alice.current_context), 1)
 
@@ -223,18 +266,24 @@ class LoadThreadTests(AlgonautCommunicationTest):
         result: str = self.alice.unload_thread(0)
 
         # The rewritten placeholder no longer carries the marker, so nothing matches
-        self.assertEqual(result, "No loaded transcript for thread 0 was found in your context.")
-        self.assertIn("has since been unloaded", part.content)  # pyright: ignore[reportArgumentType]
+        self.assertEqual(
+            result, "No loaded transcript for thread 0 was found in your context."
+        )
+        assert isinstance(part.content, str)
+        self.assertIn("has since been unloaded", part.content)
 
     def test_unload_without_loaded_transcript_is_noop(self) -> None:
         response: ModelResponse = ModelResponse(
-            parts=[TextPart(content="some response")], timestamp=datetime.now(timezone.utc)
+            parts=[TextPart(content="some response")],
+            timestamp=datetime.now(timezone.utc),
         )
         self.alice.current_context = [response]
 
         result: str = self.alice.unload_thread(999)
 
-        self.assertEqual(result, "No loaded transcript for thread 999 was found in your context.")
+        self.assertEqual(
+            result, "No loaded transcript for thread 999 was found in your context."
+        )
         self.assertEqual(self.alice.current_context, [response])
 
     def test_unload_leaves_other_threads_and_tools_alone(self) -> None:
@@ -242,7 +291,9 @@ class LoadThreadTests(AlgonautCommunicationTest):
             tool_name="load_thread",
             content="=== Loaded thread 1 (1 message(s)) ===\n\nhi bob\n\n=== End of thread 1 ===",
         )
-        other_tool: ToolReturnPart = ToolReturnPart(tool_name="check_inbox", content="inbox contents")
+        other_tool: ToolReturnPart = ToolReturnPart(
+            tool_name="check_inbox", content="inbox contents"
+        )
         target: ToolReturnPart = ToolReturnPart(
             tool_name="load_thread",
             content="=== Loaded thread 0 (1 message(s)) ===\n\nhi bob\n\n=== End of thread 0 ===",
@@ -257,14 +308,18 @@ class LoadThreadTests(AlgonautCommunicationTest):
 
         self.assertEqual(result, "Transcript of thread 0 unloaded (1 occurrence(s)).")
         # Only the matching thread's transcript is rewritten
-        self.assertIn("=== Loaded thread 1", other_thread.content)  # pyright: ignore[reportArgumentType]
+        assert isinstance(other_thread.content, str)
+        assert isinstance(target.content, str)
+        self.assertIn("=== Loaded thread 1", other_thread.content)
         self.assertEqual(other_tool.content, "inbox contents")
-        self.assertIn("has since been unloaded", target.content)  # pyright: ignore[reportArgumentType]
+        self.assertIn("has since been unloaded", target.content)
 
 
 class MessageModelConversionTests(AlgonautCommunicationTest):
     def test_to_model_message_uses_thread_id_and_viewer_formatting(self) -> None:
-        message: Message = self.send_message(self.alice, "bob@team1", subject="hello", content="hi bob")
+        message: Message = self.send_message(
+            self.alice, "bob@team1", subject="hello", content="hi bob"
+        )
 
         sender_view: ModelMessage = message.to_model_message(self.alice)
         receiver_view: ModelMessage = message.to_model_message(self.bob)
@@ -274,9 +329,8 @@ class MessageModelConversionTests(AlgonautCommunicationTest):
         self.assertIsNone(sender_view.conversation_id)
         self.assertIsNone(receiver_view.conversation_id)
 
-        # Pyright doesn't seem to understand that `parts` is available and iterable at runtime
-        self.assertNotIn("From:", sender_view.parts[0].content)  # pyright: ignore[reportAttributeAccessIssue, reportArgumentType, reportUnknownMemberType]
-        self.assertIn(f"From: {message.sender_id}", receiver_view.parts[0].content)  # pyright: ignore[reportAttributeAccessIssue, reportArgumentType, reportUnknownMemberType]
+        self.assertNotIn("From:", response_text(sender_view))
+        self.assertIn(f"From: {message.sender_id}", response_text(receiver_view))
 
 
 class ThreadInvariantTests(AlgonautCommunicationTest):
@@ -285,15 +339,23 @@ class ThreadInvariantTests(AlgonautCommunicationTest):
             _ = Thread([])
 
     def test_thread_rejects_conflicting_message_ids(self) -> None:
-        first: Message = Message(recipient_id="bob@team1", thread_id=1, subject="a", content="a")
-        second: Message = Message(recipient_id="bob@team1", thread_id=2, subject="b", content="b")
+        first: Message = Message(
+            recipient_id="bob@team1", thread_id=1, subject="a", content="a"
+        )
+        second: Message = Message(
+            recipient_id="bob@team1", thread_id=2, subject="b", content="b"
+        )
 
         with self.assertRaises(ValueError):
             _ = Thread([first, second])
 
     def test_append_rejects_message_from_another_thread(self) -> None:
-        thread: Thread = Thread([Message(recipient_id="bob@team1", subject="a", content="a")])
-        foreign: Message = Message(recipient_id="bob@team1", thread_id=999, subject="b", content="b")
+        thread: Thread = Thread(
+            [Message(recipient_id="bob@team1", subject="a", content="a")]
+        )
+        foreign: Message = Message(
+            recipient_id="bob@team1", thread_id=999, subject="b", content="b"
+        )
 
         with self.assertRaises(ValueError):
             thread.append(foreign)
@@ -310,10 +372,12 @@ class ThreadInvariantTests(AlgonautCommunicationTest):
 
 class RegistryErrorTests(AlgonautCommunicationTest):
     def test_send_mail_to_unknown_recipient_raises(self) -> None:
-        message: Message = Message(recipient_id="nobody@nowhere", subject="hello", content="hi")
+        message: Message = Message(
+            recipient_id="nobody@nowhere", subject="hello", content="hi"
+        )
 
         with self.assertRaises(ModelRetry):
-            self.alice.send_mail(message)
+            _ = self.alice.send_mail(message)
 
 
 if __name__ == "__main__":

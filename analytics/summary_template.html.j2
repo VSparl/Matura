@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ report.title }}</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f4f6f9;
+      --paper: #ffffff;
+      --ink: #172033;
+      --muted: #65718a;
+      --line: #dde3ec;
+      --accent: #2563eb;
+      --accent-soft: #e8efff;
+      --success: #157347;
+      --success-soft: #e7f6ee;
+      --warning: #9a6700;
+      --warning-soft: #fff5d6;
+      --danger: #b42318;
+      --danger-soft: #feeceb;
+      --radius: 12px;
+      --shadow: 0 1px 2px rgba(18, 32, 56, .05), 0 8px 24px rgba(18, 32, 56, .05);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 2rem 1rem 3rem;
+      background: var(--bg);
+      color: var(--ink);
+      font: 15px/1.55 ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+        "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+    main, .page-header, .page-footer { width: min(1120px, 100%); margin: 0 auto; }
+    .page-header {
+      background: linear-gradient(135deg, #172033 0%, #1f3b74 70%, #2563eb 100%);
+      color: #fff;
+      border-radius: var(--radius);
+      padding: 1.7rem 1.9rem;
+      box-shadow: var(--shadow);
+      margin-bottom: 1.25rem;
+    }
+    .eyebrow {
+      margin: 0 0 .35rem;
+      color: #bfd0ff;
+      font-size: .75rem;
+      font-weight: 700;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+    h1 { margin: 0 0 .5rem; font-size: clamp(1.5rem, 3vw, 2.2rem); line-height: 1.15; }
+    .run-meta { display: flex; flex-wrap: wrap; gap: .4rem .9rem; margin: .9rem 0 0; padding: 0; list-style: none; color: #d8e2ff; font-size: .9rem; }
+    .run-meta li { display: flex; gap: .35rem; align-items: baseline; }
+    .run-meta .label { color: #aebfea; }
+    .badge {
+      display: inline-flex; align-items: center; gap: .3rem;
+      padding: .2rem .6rem; border-radius: 999px;
+      font-size: .78rem; font-weight: 700; letter-spacing: .02em;
+      background: #eef2f9; color: #3b4760;
+    }
+    .badge.success { background: var(--success-soft); color: var(--success); }
+    .badge.warning { background: var(--warning-soft); color: var(--warning); }
+    .badge.danger { background: var(--danger-soft); color: var(--danger); }
+    .badge.info { background: var(--accent-soft); color: var(--accent); }
+    section {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 1.25rem 1.35rem;
+      margin-top: 1rem;
+    }
+    h2 { margin: 0 0 .9rem; font-size: 1.1rem; letter-spacing: -.01em; }
+    h3 { margin: 0; font-size: 1rem; }
+    h4 { margin: 0 0 .25rem; font-size: .93rem; }
+    p { margin: 0 0 .75rem; }
+    p:last-child { margin-bottom: 0; }
+    .overview p { color: #35415a; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .75rem; }
+    .kpi { border: 1px solid var(--line); border-radius: 10px; padding: .8rem .9rem; background: #fbfcfe; }
+    .kpi .kpi-value { display: block; font-size: 1.35rem; font-weight: 750; line-height: 1.2; }
+    .kpi .kpi-label { display: block; margin-top: .16rem; color: var(--muted); font-size: .76rem; font-weight: 650; text-transform: uppercase; letter-spacing: .055em; }
+    .kpi .kpi-hint { display: block; margin-top: .3rem; color: var(--muted); font-size: .82rem; }
+    .agent-grid, .card-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: .85rem; }
+    .entity, .task, .turn, .tool, .model, .thread {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: .9rem 1rem;
+      background: #fbfcfe;
+    }
+    .entity-head, .row-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
+    .subtitle { color: var(--muted); font-size: .86rem; margin-top: .2rem; }
+    .facts { display: flex; flex-wrap: wrap; gap: .38rem; margin: .7rem 0 0; padding: 0; list-style: none; }
+    .facts li { background: #eef2f8; border-radius: 999px; padding: .2rem .55rem; color: #35415a; font-size: .82rem; }
+    .facts .label { color: var(--muted); }
+    .facts strong { font-weight: 700; }
+    .tool-chips { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .7rem; }
+    .tool-chip { display: inline-flex; align-items: center; gap: .3rem; border: 1px solid #cdd8e8; background: #fff; border-radius: 999px; padding: .16rem .5rem; font-size: .79rem; }
+    .tool-chip b { color: var(--accent); }
+    .tool-chip em { color: var(--danger); font-style: normal; font-size: .74rem; }
+    .tasks { display: grid; gap: .65rem; }
+    .task .task-title { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
+    .timeline { display: grid; gap: .65rem; }
+    .turn-meta { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin-top: .35rem; }
+    .muted { color: var(--muted); }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .84em; }
+    .event-list { display: grid; gap: .55rem; margin-top: .85rem; }
+    .event { border-left: 3px solid var(--warning); padding: .15rem 0 .15rem .7rem; }
+    .event-head { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
+    .event-message { color: #4c5870; font-size: .86rem; margin-top: .25rem; }
+    .chips { display: flex; flex-wrap: wrap; gap: .4rem; margin: .2rem 0 .8rem; }
+    .empty { color: var(--muted); font-style: italic; }
+    .page-footer { margin-top: 1.1rem; color: var(--muted); font-size: .8rem; text-align: center; }
+    @media print {
+      body { background: #fff; padding: 0; }
+      .page-header, section, .page-footer { box-shadow: none; }
+      section { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <header class="page-header">
+    <p class="eyebrow">Algonaut analytics</p>
+    <h1>{{ report.title }}</h1>
+    {% if report.status_label %}
+      <span class="badge {{ report.status_tone }}">{{ report.status_label }}</span>
+    {% endif %}
+    {% if report.meta %}
+      <ul class="run-meta">
+        {% for item in report.meta %}
+          <li><span class="label">{{ item.label }}</span><span>{{ item.value }}</span></li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+  </header>
+
+  <main>
+    {% if report.overview %}
+      <section class="overview">
+        <h2>Overview</h2>
+        {% for paragraph in report.overview %}<p>{{ paragraph }}</p>{% endfor %}
+      </section>
+    {% endif %}
+
+    {% if report.kpis %}
+      <section>
+        <h2>At a glance</h2>
+        <div class="cards">
+          {% for kpi in report.kpis %}
+            <div class="kpi">
+              <span class="kpi-value">{{ kpi.value }}</span>
+              <span class="kpi-label">{{ kpi.label }}</span>
+              {% if kpi.hint %}<span class="kpi-hint">{{ kpi.hint }}</span>{% endif %}
+            </div>
+          {% endfor %}
+        </div>
+      </section>
+    {% endif %}
+
+    {% if report.agents %}
+      <section>
+        <h2>Agents</h2>
+        <div class="agent-grid">
+          {% for agent in report.agents %}
+            <article class="entity">
+              <div class="entity-head">
+                <h3>{{ agent.name }}</h3>
+                {% if agent.role %}<span class="badge info">{{ agent.role }}</span>{% endif %}
+              </div>
+              {% if agent.subtitle %}<div class="subtitle">{{ agent.subtitle }}</div>{% endif %}
+              {% if agent.facts %}
+                <ul class="facts">
+                  {% for fact in agent.facts %}
+                    <li><span class="label">{{ fact.label }}</span> <strong>{{ fact.value }}</strong></li>
+                  {% endfor %}
+                </ul>
+              {% endif %}
+              {% if agent.tools %}
+                <div class="tool-chips">
+                  {% for tool in agent.tools %}
+                    <span class="tool-chip">{{ tool.name }} <b>&times;{{ tool.calls }}</b>{% if tool.failures %} <em>{{ tool.failures }} failed</em>{% endif %}</span>
+                  {% endfor %}
+                </div>
+              {% endif %}
+            </article>
+          {% endfor %}
+        </div>
+      </section>
+    {% endif %}
+
+    {% if report.tasks %}
+      <section>
+        <h2>Tasks</h2>
+        <div class="tasks">
+          {% for task in report.tasks %}
+            <article class="task">
+              <div class="row-head">
+                <div class="task-title">
+                  <h3>{{ task.name }}</h3>
+                  {% if task.status %}<span class="badge {{ task.status_tone }}">{{ task.status }}</span>{% endif %}
+                </div>
+                {% if task.assignee %}<span class="muted">{{ task.assignee }}</span>{% endif %}
+              </div>
+              {% if task.subtitle %}<div class="subtitle">{{ task.subtitle }}</div>{% endif %}
+              {% if task.facts %}
+                <ul class="facts">
+                  {% for fact in task.facts %}
+                    <li><span class="label">{{ fact.label }}</span> <strong>{{ fact.value }}</strong></li>
+                  {% endfor %}
+                </ul>
+              {% endif %}
+            </article>
+          {% endfor %}
+        </div>
+      </section>
+    {% endif %}
+
+    {% if report.timeline %}
+      <section>
+        <h2>Turn timeline</h2>
+        <div class="timeline">
+          {% for turn in report.timeline %}
+            <article class="turn">
+              <div class="row-head">
+                <h3>{{ turn.agent }}</h3>
+                <span class="muted">{{ turn.started }}</span>
+              </div>
+              <div class="turn-meta">
+                {% if turn.reason %}<span class="badge info">{{ turn.reason }}</span>{% endif %}
+                {% if turn.outcome %}<span class="badge {{ turn.outcome_tone }}">{{ turn.outcome }}</span>{% endif %}
+                {% for model in turn.models %}<span class="badge">{{ model }}</span>{% endfor %}
+              </div>
+              {% if turn.subtitle %}<div class="subtitle">{{ turn.subtitle }}</div>{% endif %}
+              {% if turn.facts %}
+                <ul class="facts">
+                  {% for fact in turn.facts %}
+                    <li><span class="label">{{ fact.label }}</span> <strong>{{ fact.value }}</strong></li>
+                  {% endfor %}
+                </ul>
+              {% endif %}
+            </article>
+          {% endfor %}
+        </div>
+      </section>
+    {% endif %}
+
+    {% if report.tools %}
+      <section>
+        <h2>Tool usage</h2>
+        <div class="card-grid">
+          {% for tool in report.tools %}
+            <article class="tool">
+              <h4 class="mono">{{ tool.name }}</h4>
+              {% if tool.facts %}
+                <ul class="facts">
+                  {% for fact in tool.facts %}
+                    <li><span class="label">{{ fact.label }}</span> <strong>{{ fact.value }}</strong></li>
+                  {% endfor %}
+                </ul>
+              {% endif %}
+            </article>
+          {% endfor %}
+        </div>
+      </section>
+    {% endif %}
+
+    {% if report.models %}
+      <section>
+        <h2>Models</h2>
+        <div class="card-grid">
+          {% for model in report.models %}
+            <article class="model">
+              <h4>{{ model.name }}</h4>
+              {% if model.facts %}
+                <ul class="facts">
+                  {% for fact in model.facts %}
+                    <li><span class="label">{{ fact.label }}</span> <strong>{{ fact.value }}</strong></li>
+                  {% endfor %}
+                </ul>
+              {% endif %}
+            </article>
+          {% endfor %}
+        </div>
+      </section>
+    {% endif %}
+
+    {% if report.teams %}
+      <section>
+        <h2>Teams</h2>
+        <div class="card-grid">
+          {% for team in report.teams %}
+            <article class="entity">
+              <h4>{{ team.name }}</h4>
+              {% if team.facts %}
+                <ul class="facts">
+                  {% for fact in team.facts %}
+                    <li><span class="label">{{ fact.label }}</span> <strong>{{ fact.value }}</strong></li>
+                  {% endfor %}
+                </ul>
+              {% endif %}
+            </article>
+          {% endfor %}
+        </div>
+      </section>
+    {% endif %}
+
+    {% if report.guardrails %}
+      <section>
+        <h2>Guardrails</h2>
+        {% if report.guardrails.summary %}
+          <div class="chips">
+            {% for item in report.guardrails.summary %}
+              <span class="badge warning">{{ item.name }} &times;{{ item.count }}</span>
+            {% endfor %}
+          </div>
+        {% endif %}
+        <div class="event-list">
+          {% for event in report.guardrails.events %}
+            <article class="event">
+              <div class="event-head">
+                <strong>{{ event.type }}</strong>
+                {% if event.severity %}<span class="badge warning">{{ event.severity }}</span>{% endif %}
+                {% if event.action %}<span class="badge">{{ event.action }}</span>{% endif %}
+                {% if event.agent %}<span class="muted">{{ event.agent }}</span>{% endif %}
+                {% if event.timestamp %}<span class="muted">{{ event.timestamp }}</span>{% endif %}
+              </div>
+              {% if event.facts %}
+                <ul class="facts">
+                  {% for fact in event.facts %}
+                    <li><span class="label">{{ fact.label }}</span> <strong>{{ fact.value }}</strong></li>
+                  {% endfor %}
+                </ul>
+              {% endif %}
+              {% if event.message %}<div class="event-message">{{ event.message }}</div>{% endif %}
+            </article>
+          {% endfor %}
+        </div>
+      </section>
+    {% endif %}
+
+    {% if report.communication %}
+      <section>
+        <h2>Communication</h2>
+        {% if report.communication.summary %}
+          <ul class="facts">
+            {% for fact in report.communication.summary %}
+              <li><span class="label">{{ fact.label }}</span> <strong>{{ fact.value }}</strong></li>
+            {% endfor %}
+          </ul>
+        {% endif %}
+        {% if report.communication.categories %}
+          <div class="chips" style="margin-top: .75rem;">
+            {% for category in report.communication.categories %}
+              <span class="badge info">{{ category.name }} &times;{{ category.count }}</span>
+            {% endfor %}
+          </div>
+        {% endif %}
+        {% if report.communication.threads %}
+          <div class="card-grid" style="margin-top: .85rem;">
+            {% for thread in report.communication.threads %}
+              <article class="thread">
+                <div class="row-head">
+                  <h4>Thread {{ thread.id }}</h4>
+                  {% if thread.cross_team %}<span class="badge info">cross-team</span>{% endif %}
+                </div>
+                {% if thread.participants %}<div class="subtitle">{{ thread.participants }}</div>{% endif %}
+                {% if thread.facts %}
+                  <ul class="facts">
+                    {% for fact in thread.facts %}
+                      <li><span class="label">{{ fact.label }}</span> <strong>{{ fact.value }}</strong></li>
+                    {% endfor %}
+                  </ul>
+                {% endif %}
+              </article>
+            {% endfor %}
+          </div>
+        {% endif %}
+      </section>
+    {% endif %}
+  </main>
+
+  <footer class="page-footer">
+    Generated from {{ report.source_count }} analytics CSV table{{ '' if report.source_count == 1 else 's' }}.
+  </footer>
+</body>
+</html>

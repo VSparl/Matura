@@ -2,9 +2,12 @@ from pathlib import Path
 
 from pydantic_ai.capabilities import WebFetch, WebSearch
 
+from matura.analytics import AnalyticsRecorder
 from matura.core.algonaut import Algonaut, AlgonautSettings
 from matura.core.orchestrator import Orchestrator
 from matura.core.tasks import Task
+
+analytics: AnalyticsRecorder = AnalyticsRecorder(workflow_name="minimal")
 
 ceo: Algonaut = Algonaut(
     role="ceo",
@@ -14,6 +17,7 @@ ceo: Algonaut = Algonaut(
         model_names=["general-small", "general-medium"],
         system_prompt=Path("minimal", "ceo.md"),
     ),
+    recorder=analytics,
 )
 
 research_lead: Algonaut = Algonaut(
@@ -28,18 +32,26 @@ research_lead: Algonaut = Algonaut(
         WebSearch(native=False, local=True),  # Native search not supported by LiteLLM -> use DDG
         WebFetch(native=False, local=True),
     ],
+    recorder=analytics,
 )
 
 
 if __name__ == "__main__":
-    orchestrator: Orchestrator = Orchestrator()
+    orchestrator: Orchestrator = Orchestrator(
+        recorder=analytics, workflow_name="minimal"
+    )
     root_task: str = (
         input("Enter root task for CEO, leave empty for default: ")
         or "What are the most recent developments in American politics, and how does it influence the coming two years?"
     )
     orchestrator.init(
-        "ceo@ceo", f"Answer the following question using methods and tools at your disposal as a CEO:\n{root_task}"
+        "ceo@ceo",
+        f"Answer the following question using methods and tools at your disposal as a CEO:\n{root_task}",
     )
 
-    result: Task = orchestrator.run()
-    print(result.result)
+    try:
+        result: Task = orchestrator.run()
+        print(result.result)
+    finally:
+        if analytics.run_record is not None and analytics.export_path is None:
+            _ = analytics.finish_and_export()

@@ -14,10 +14,17 @@ from datetime import datetime, timezone
 from typing import Any, override
 from unittest.mock import patch
 
-from pydantic_ai import ModelRetry
+from pydantic_ai import ModelMessage, ModelRetry
 from pydantic_ai.messages import ModelRequest, ModelResponse, SystemPromptPart, TextPart
 
-from matura.core.algonaut import Algonaut, AlgonautSettings, Inbox, Message, Registry, Thread
+from matura.core.algonaut import (
+    Algonaut,
+    AlgonautSettings,
+    Inbox,
+    Message,
+    Registry,
+    Thread,
+)
 from matura.core.orchestrator import Orchestrator
 
 
@@ -29,7 +36,17 @@ def make_settings() -> AlgonautSettings:
 
 
 def make_agent(role: str, team: str, settings: AlgonautSettings) -> Algonaut:
-    return Algonaut(role=role, team=team, description=f"{role} of {team}", settings=settings)
+    return Algonaut(
+        role=role, team=team, description=f"{role} of {team}", settings=settings
+    )
+
+
+def response_text(response: ModelMessage) -> str:
+    """Return the text from a single-part model response."""
+    assert isinstance(response, ModelResponse)
+    part = response.parts[0]
+    assert isinstance(part, TextPart)
+    return part.content
 
 
 class FakeRunResult:
@@ -44,7 +61,9 @@ class FakeRunResult:
 
 def has_system_prompt_part(message: Any) -> bool:
     """Whether a `ModelMessage` carries a `SystemPromptPart`."""
-    return isinstance(message, ModelRequest) and any(isinstance(part, SystemPromptPart) for part in message.parts)
+    return isinstance(message, ModelRequest) and any(
+        isinstance(part, SystemPromptPart) for part in message.parts
+    )
 
 
 class HistoryTestBase(unittest.TestCase):
@@ -55,9 +74,13 @@ class HistoryTestBase(unittest.TestCase):
         Inbox.all_threads.clear()
         Thread.next_thread_id = 0
 
-        self.settings = make_settings()
-        self.alice = make_agent("alice", "team", self.settings)
-        self.bob = make_agent("bob", "team", self.settings)
+        self.settings: AlgonautSettings = make_settings()  # pyright: ignore[reportUninitializedInstanceVariable]
+        self.alice: Algonaut = make_agent(  # pyright: ignore[reportUninitializedInstanceVariable]
+            "alice", "team", self.settings
+        )
+        self.bob: Algonaut = make_agent(  # pyright: ignore[reportUninitializedInstanceVariable]
+            "bob", "team", self.settings
+        )
 
     def make_thread(
         self,
@@ -68,8 +91,10 @@ class HistoryTestBase(unittest.TestCase):
     ) -> Thread:
         """Create a real thread by sending a message through `send_mail`."""
         message = Message(recipient_id=recipient.id, subject=subject, content=content)
-        sender.send_mail(message)
-        return Inbox.all_threads[message.thread_id]
+        _ = sender.send_mail(message)
+        thread_id = message.thread_id
+        assert thread_id is not None
+        return Inbox.all_threads[thread_id]
 
 
 class MessageToModelMessageTests(HistoryTestBase):
@@ -83,7 +108,7 @@ class MessageToModelMessageTests(HistoryTestBase):
         self.assertIsInstance(converted, ModelResponse)
         self.assertFalse(has_system_prompt_part(converted))
         self.assertIsNone(converted.conversation_id)
-        self.assertIn("From: alice@team", converted.parts[0].content)
+        self.assertIn("From: alice@team", response_text(converted))
 
     def test_sent_message_has_no_from_header(self) -> None:
         message = Message(recipient_id=self.bob.id, subject="hello", content="hi bob")
@@ -93,7 +118,7 @@ class MessageToModelMessageTests(HistoryTestBase):
         converted = message.to_model_message(self.alice)
 
         self.assertIsInstance(converted, ModelResponse)
-        self.assertNotIn("From:", converted.parts[0].content)
+        self.assertNotIn("From:", response_text(converted))
 
 
 class ToTranscriptTests(HistoryTestBase):
@@ -126,7 +151,9 @@ class ToTranscriptTests(HistoryTestBase):
 
 class LoadThreadTests(HistoryTestBase):
     def test_load_thread_returns_transcript(self) -> None:
-        thread = self.make_thread(self.bob, self.alice, subject="hello", content="hi alice")
+        thread = self.make_thread(
+            self.bob, self.alice, subject="hello", content="hi alice"
+        )
 
         result = self.alice.load_thread(thread.id)
 
@@ -136,24 +163,31 @@ class LoadThreadTests(HistoryTestBase):
         # `current_context` is no longer touched by the tool
         self.assertEqual(self.alice.current_context, [])
 
-
     def test_load_thread_rejects_non_participant(self) -> None:
         thread = self.make_thread(self.bob, self.alice)
         outsider = make_agent("eve", "other", self.settings)
 
         with self.assertRaises(ModelRetry):
-            outsider.load_thread(thread.id)
+            _ = outsider.load_thread(thread.id)
 
 
 class RunSyncHistoryTests(HistoryTestBase):
     def test_run_sync_defaults_to_current_context(self) -> None:
-        original = [ModelResponse(parts=[TextPart(content="old")], timestamp=datetime.now(timezone.utc))]
+        original: list[ModelMessage] = [
+            ModelResponse(
+                parts=[TextPart(content="old")], timestamp=datetime.now(timezone.utc)
+            )
+        ]
         self.alice.current_context = original
 
         captured: dict[str, Any] = {}
-        result_messages = [ModelResponse(parts=[TextPart(content="new")], timestamp=datetime.now(timezone.utc))]
+        result_messages = [
+            ModelResponse(
+                parts=[TextPart(content="new")], timestamp=datetime.now(timezone.utc)
+            )
+        ]
 
-        def fake_agent_run(*args: Any, **kwargs: Any) -> FakeRunResult:
+        def fake_agent_run(*_args: Any, **kwargs: Any) -> FakeRunResult:
             captured.update(kwargs)
             return FakeRunResult(result_messages)
 
@@ -169,14 +203,22 @@ class RunSyncHistoryTests(HistoryTestBase):
         self.assertIs(captured_msg[1], original[0])
 
     def test_run_sync_prefers_explicit_message_history(self) -> None:
-        explicit = [ModelResponse(parts=[TextPart(content="explicit")], timestamp=datetime.now(timezone.utc))]
+        explicit = [
+            ModelResponse(
+                parts=[TextPart(content="explicit")],
+                timestamp=datetime.now(timezone.utc),
+            )
+        ]
         self.alice.current_context = [
-            ModelResponse(parts=[TextPart(content="current")], timestamp=datetime.now(timezone.utc))
+            ModelResponse(
+                parts=[TextPart(content="current")],
+                timestamp=datetime.now(timezone.utc),
+            )
         ]
 
         captured: dict[str, Any] = {}
 
-        def fake_agent_run(*args: Any, **kwargs: Any) -> FakeRunResult:
+        def fake_agent_run(*_args: Any, **kwargs: Any) -> FakeRunResult:
             captured.update(kwargs)
             return FakeRunResult([])
 
@@ -192,11 +234,19 @@ class RunSyncHistoryTests(HistoryTestBase):
         self.assertIs(captured_msg[1], explicit[0])
 
     def test_run_sync_replaces_current_context_with_result_messages(self) -> None:
-        result_messages = [ModelResponse(parts=[TextPart(content="new")], timestamp=datetime.now(timezone.utc))]
+        result_messages = [
+            ModelResponse(
+                parts=[TextPart(content="new")], timestamp=datetime.now(timezone.utc)
+            )
+        ]
 
         with (
             patch.object(self.alice, "_get_chat_model", return_value=object()),
-            patch.object(self.alice.agent, "run_sync", return_value=FakeRunResult(result_messages)),
+            patch.object(
+                self.alice.agent,
+                "run_sync",
+                return_value=FakeRunResult(result_messages),
+            ),
         ):
             _ = self.alice.run_sync("hello")
 
@@ -206,25 +256,29 @@ class RunSyncHistoryTests(HistoryTestBase):
 class TaskContextHistoryTests(HistoryTestBase):
     def test_task_context_builds_history_without_system_prompt(self) -> None:
         orchestrator = Orchestrator()
-        thread = self.make_thread(self.bob, self.alice, subject="Task #0", content="do the work")
+        thread = self.make_thread(
+            self.bob, self.alice, subject="Task #0", content="do the work"
+        )
         task = orchestrator.create_task(None, self.alice.id, "do the work")
         task.thread_id = thread.id
 
-        history = orchestrator._task_context(self.alice, task)
+        history = orchestrator.task_context(self.alice, task)
 
         self.assertEqual(len(history), 1)
         self.assertIsInstance(history[0], ModelResponse)
         self.assertFalse(any(has_system_prompt_part(message) for message in history))
         self.assertIsNone(history[0].conversation_id)
-        self.assertIn("do the work", history[0].parts[0].content)
+        self.assertIn("do the work", response_text(history[0]))
 
     def test_task_context_history_doesnt_include_system_prompt(self) -> None:
         orchestrator = Orchestrator()
-        thread = self.make_thread(self.bob, self.alice, subject="Task #0", content="do the work")
+        thread = self.make_thread(
+            self.bob, self.alice, subject="Task #0", content="do the work"
+        )
         task = orchestrator.create_task(None, self.alice.id, "do the work")
         task.thread_id = thread.id
 
-        history = orchestrator._task_context(self.alice, task)
+        history = orchestrator.task_context(self.alice, task)
 
         self.assertFalse(any(has_system_prompt_part(message) for message in history))
 
@@ -232,7 +286,7 @@ class TaskContextHistoryTests(HistoryTestBase):
         orchestrator = Orchestrator()
         task = orchestrator.create_task(None, self.alice.id, "do the work")
 
-        self.assertEqual(orchestrator._task_context(self.alice, task), [])
+        self.assertEqual(orchestrator.task_context(self.alice, task), [])
 
 
 if __name__ == "__main__":
