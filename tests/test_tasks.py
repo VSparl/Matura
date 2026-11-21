@@ -17,6 +17,7 @@ from unittest.mock import patch
 
 from pydantic_ai.messages import ModelResponse
 
+from matura.analytics import AnalyticsRecorder
 from matura.core.algonaut import (
     Algonaut,
     AlgonautSettings,
@@ -428,7 +429,12 @@ class OrchestrationFlowTests(unittest.TestCase):
         self.assertNotEqual(orchestrator.tasks[0].status, TaskStatus.DONE)
 
     def test_max_events_stops_the_loop(self) -> None:
-        orchestrator = Orchestrator(max_events=1)
+        recorder = AnalyticsRecorder(auto_export=False)
+        orchestrator = Orchestrator(
+            max_events=1,
+            recorder=recorder,
+            export_analytics=False,
+        )
         orchestrator.init(self.ceo.id, "top task")
 
         calls: list[dict[str, object]] = []
@@ -443,6 +449,45 @@ class OrchestrationFlowTests(unittest.TestCase):
 
         self.assertEqual(len(calls), 1)
         self.assertIs(result, orchestrator.tasks[0])
+        self.assertTrue(orchestrator._max_events_reached)
+        self.assertEqual(recorder.run_record.stop_reason, "max_events")
+        self.assertTrue(recorder.run_record.max_events_reached)
+
+    def test_unlimited_events_runs_until_root_task_completes(self) -> None:
+        recorder = AnalyticsRecorder(auto_export=False)
+        orchestrator = Orchestrator(
+            max_events=None,
+            recorder=recorder,
+            export_analytics=False,
+        )
+        orchestrator.init(self.ceo.id, "top task")
+
+        calls: list[dict[str, object]] = []
+        ceo_turn = FakeTurn(
+            self.ceo,
+            calls,
+            behaviours=[
+                lambda: self.ceo.delegate_task(self.lead.id, "build it"),
+                lambda: self.ceo.complete_task("root complete"),
+            ],
+        )
+        lead_turn = FakeTurn(
+            self.lead,
+            calls,
+            behaviours=[lambda: self.lead.complete_task("child complete")],
+        )
+
+        with (
+            patch.object(self.ceo, "run_sync", side_effect=ceo_turn),
+            patch.object(self.lead, "run_sync", side_effect=lead_turn),
+        ):
+            result = orchestrator.run()
+
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(result.status, TaskStatus.DONE)
+        self.assertFalse(orchestrator._max_events_reached)
+        self.assertEqual(recorder.run_record.stop_reason, "queue_empty")
+        self.assertFalse(recorder.run_record.max_events_reached)
 
 
 if __name__ == "__main__":

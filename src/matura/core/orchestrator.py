@@ -33,7 +33,8 @@ class Orchestrator:
         """Task orchestrator.
 
         max_depth: maximum delegation depth for tasks.
-        max_events: maximum numbers of events allowed in one task loop.
+        max_events: maximum number of turns allowed in one orchestration
+            run. Set to None for no limit.
         recorder: optional shared `AnalyticsRecorder`. Analytics is
             observational and never changes queue/task semantics.
         """
@@ -95,7 +96,11 @@ class Orchestrator:
                             workflow_name=self.workflow_name,
                             config={
                                 "max_depth": self.max_depth,
-                                "max_events": (self.max_events if self.max_events else -1),
+                                "max_events": (
+                                    self.max_events
+                                    if self.max_events is not None
+                                    else -1
+                                ),
                                 "max_requests_per_run": settings.MAX_REQUESTS_PER_RUN,
                             },
                         )
@@ -113,12 +118,18 @@ class Orchestrator:
                     logger.exception("Failed to initialise run analytics")
 
             self._run_active = True
-            while self.queue and (not self.max_events or steps < self.max_events):
+            while self.queue and (
+                self.max_events is None or steps < self.max_events
+            ):
                 event = self.queue.pop(0)
                 self._run_agent_turn(event)
                 steps += 1
 
-            self._max_events_reached = not self.max_events or bool(self.queue and steps >= self.max_events)
+            self._max_events_reached = bool(
+                self.max_events is not None
+                and self.queue
+                and steps >= self.max_events
+            )
             # root_task_id is set in init
             if self.root_task_id is None:
                 raise RuntimeError(
