@@ -2,13 +2,15 @@
 """Render a human-readable HTML summary for one or more analytics runs.
 
 The analytics exporter writes a stable set of CSV tables into
-``analytics/runs/<timestamp>_<short-id>/``.  This script reads those files
-without importing the application and renders ``summary.html`` next to them.
+`analytics/runs/<timestamp>_<short-id>/`. This script reads those files without
+importing the application and renders `summary.html` next to them.
 
 Usage:
     python analytics/render_summary.py
     python analytics/render_summary.py analytics/runs/<run-directory>
     python analytics/render_summary.py analytics/runs
+
+This file was written by AI and verified by a human.
 """
 
 from __future__ import annotations
@@ -25,14 +27,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-try:
-    from jinja2 import Environment, FileSystemLoader
-except ImportError as exc:  # pragma: no cover - dependency is in pyproject.toml
-    raise SystemExit(
-        "Jinja2 is required to render run summaries. Install project dependencies "
-        "with `uv sync` and try again."
-    ) from exc
-
+from jinja2 import Environment, FileSystemLoader
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 DEFAULT_RUNS_DIR = SCRIPT_DIR / "runs"
@@ -231,9 +226,7 @@ def status_tone(status: object) -> str:
         return "success"
     if any(token in value for token in ("fail", "error", "cancel", "exhausted")):
         return "danger"
-    if any(
-        token in value for token in ("pending", "progress", "incomplete", "warning")
-    ):
+    if any(token in value for token in ("pending", "progress", "incomplete", "warning")):
         return "warning"
     return "info"
 
@@ -278,9 +271,7 @@ def _agent_tool_rows(
                 "calls": count,
                 "failures": failures[agent][tool],
             }
-            for tool, count in sorted(
-                counter.items(), key=lambda item: (-item[1], item[0])
-            )
+            for tool, count in sorted(counter.items(), key=lambda item: (-item[1], item[0]))
         ]
     return result
 
@@ -329,9 +320,7 @@ def _build_agent_reports(
                 facts.append(fact("Failed tool calls", format_integer(tool_failures)))
                 success_rate = _positive(row.get("tool_success_rate"))
                 if success_rate is not None:
-                    facts.append(
-                        fact("Tool success rate", format_percent(success_rate))
-                    )
+                    facts.append(fact("Tool success rate", format_percent(success_rate)))
 
         guardrails = _positive_int(row.get("guardrail_events_total"))
         if guardrails:
@@ -370,9 +359,7 @@ def _build_agent_reports(
             facts.append(fact("Messages received", format_integer(messages_received)))
         cross_team_messages = _positive_int(row.get("cross_team_messages"))
         if cross_team_messages:
-            facts.append(
-                fact("Cross-team messages", format_integer(cross_team_messages))
-            )
+            facts.append(fact("Cross-team messages", format_integer(cross_team_messages)))
         threads = _positive_int(row.get("threads_participated"))
         if threads:
             facts.append(fact("Threads", format_integer(threads)))
@@ -479,9 +466,7 @@ def _build_model_reports(rows: Sequence[dict[str, str]]) -> list[dict[str, objec
         if cost is not None:
             facts.append(fact("Cost", format_number(cost)))
 
-        reports.append(
-            {"name": _text(row.get("model_name")) or "unknown", "facts": facts}
-        )
+        reports.append({"name": _text(row.get("model_name")) or "unknown", "facts": facts})
     return reports
 
 
@@ -503,9 +488,7 @@ def _build_task_reports(rows: Sequence[dict[str, str]]) -> list[dict[str, object
             subtitle_parts.append(f"depth {depth}")
         description_length = _positive_int(row.get("description_length"))
         if description_length:
-            subtitle_parts.append(
-                f"{format_integer(description_length)}-character brief"
-            )
+            subtitle_parts.append(f"{format_integer(description_length)}-character brief")
 
         facts: list[dict[str, str]] = []
         duration = _positive(row.get("total_duration_ms"))
@@ -641,9 +624,7 @@ def _build_tool_reports(rows: Sequence[dict[str, str]]) -> list[dict[str, object
             entry["durations"].append(duration)
 
     reports: list[dict[str, object]] = []
-    for name, entry in sorted(
-        stats.items(), key=lambda item: (-item[1]["calls"], item[0])
-    ):
+    for name, entry in sorted(stats.items(), key=lambda item: (-item[1]["calls"], item[0])):
         facts = [fact("Calls", format_integer(entry["calls"]))]
         if entry["failures"]:
             facts.append(fact("Failures", format_integer(entry["failures"])))
@@ -701,8 +682,7 @@ def _build_guardrail_report(rows: Sequence[dict[str, str]]) -> dict[str, object]
         )
 
     summary = [
-        {"name": label, "count": count}
-        for label, count in sorted(counts.items(), key=lambda item: (-item[1], item[0]))
+        {"name": label, "count": count} for label, count in sorted(counts.items(), key=lambda item: (-item[1], item[0]))
     ]
     return {"summary": summary, "events": events}
 
@@ -727,18 +707,12 @@ def _build_communication_report(
         if cross_team_ratio >= 0.999:
             summary.append(fact("Cross-team communication", "all"))
         else:
-            summary.append(
-                fact("Cross-team communication", format_percent(cross_team_ratio))
-            )
+            summary.append(fact("Cross-team communication", format_percent(cross_team_ratio)))
 
-    categories = Counter(
-        _text(row.get("message_category")) or "uncategorised" for row in messages
-    )
+    categories = Counter(_text(row.get("message_category")) or "uncategorised" for row in messages)
     category_items = [
         {"name": name.replace("_", " "), "count": count}
-        for name, count in sorted(
-            categories.items(), key=lambda item: (-item[1], item[0])
-        )
+        for name, count in sorted(categories.items(), key=lambda item: (-item[1], item[0]))
     ]
 
     thread_items: list[dict[str, object]] = []
@@ -795,9 +769,7 @@ def _build_kpis(
         request_failures = _positive_int(run_summary.get("request_failures"))
         if request_failures:
             hint = f"{format_integer(request_failures)} failed"
-        kpis.append(
-            {"label": "Requests", "value": format_integer(requests), "hint": hint}
-        )
+        kpis.append({"label": "Requests", "value": format_integer(requests), "hint": hint})
 
     tool_calls = _positive_int(run_summary.get("total_tool_calls"))
     if tool_calls:
@@ -849,15 +821,11 @@ def _build_kpis(
         threads = _positive_int(run_summary.get("threads_total"))
         if threads:
             hint = f"{format_integer(threads)} threads"
-        kpis.append(
-            {"label": "Messages", "value": format_integer(messages), "hint": hint}
-        )
+        kpis.append({"label": "Messages", "value": format_integer(messages), "hint": hint})
 
     duration = _positive(run_summary.get("duration_ms"))
     if duration is not None:
-        kpis.append(
-            {"label": "Duration", "value": format_duration(duration), "hint": ""}
-        )
+        kpis.append({"label": "Duration", "value": format_duration(duration), "hint": ""})
 
     if agents and not total_tasks:
         kpis.insert(
@@ -898,11 +866,7 @@ def _build_overview(
         first += f", finishing in {format_duration(duration)}"
     first += "."
     if root_status:
-        status_text = (
-            "completed successfully"
-            if root_status == "done"
-            else f"ended with status {root_status}"
-        )
+        status_text = "completed successfully" if root_status == "done" else f"ended with status {root_status}"
         first += f" The root task {status_text}."
     if stop_reason:
         first += f" It stopped with reason: {stop_reason}."
@@ -958,14 +922,10 @@ def _build_overview(
     warning_parts: list[str] = []
     request_failures = _positive_int(run_summary.get("request_failures"))
     if request_failures:
-        warning_parts.append(
-            plural(request_failures, "request failed", "requests failed")
-        )
+        warning_parts.append(plural(request_failures, "request failed", "requests failed"))
     tool_failures = _positive_int(run_summary.get("tool_calls_failed"))
     if tool_failures:
-        warning_parts.append(
-            plural(tool_failures, "tool call failed", "tool calls failed")
-        )
+        warning_parts.append(plural(tool_failures, "tool call failed", "tool calls failed"))
     guardrails = _positive_int(run_summary.get("guardrail_events_total"))
     if guardrails:
         guardrail_types: list[str] = []
@@ -995,9 +955,7 @@ def _build_overview(
             if cross_team_ratio >= 0.999:
                 communication += "; all communication crossed team boundaries"
             else:
-                communication += (
-                    f"; {format_percent(cross_team_ratio)} crossed team boundaries"
-                )
+                communication += f"; {format_percent(cross_team_ratio)} crossed team boundaries"
         paragraphs.append(communication + ".")
 
     if models:
@@ -1043,9 +1001,7 @@ def build_report(run_dir: Path) -> dict[str, object]:
     message_rows = read_csv(run_dir / "messages.csv")
     thread_rows = read_csv(run_dir / "threads.csv")
 
-    workflow = _text(run_summary.get("workflow_name")) or _text(
-        manifest.get("workflow_name")
-    )
+    workflow = _text(run_summary.get("workflow_name")) or _text(manifest.get("workflow_name"))
     title = f"{workflow.title()} run summary" if workflow else "Analytics run summary"
     if not run_summary and manifest:
         run_summary = manifest
@@ -1063,11 +1019,7 @@ def build_report(run_dir: Path) -> dict[str, object]:
     stop_reason = _text(run_summary.get("stop_reason")).replace("_", " ")
     status_label = ""
     if root_status:
-        status_label = (
-            "Completed"
-            if root_status == "done"
-            else root_status.replace("_", " ").title()
-        )
+        status_label = "Completed" if root_status == "done" else root_status.replace("_", " ").title()
     elif stop_reason:
         status_label = stop_reason.title()
 
@@ -1136,7 +1088,7 @@ def render_run(
     )
     try:
         with os.fdopen(file_descriptor, "w", encoding="utf-8") as handle:
-            handle.write(html)
+            _ = handle.write(html)
         os.replace(temporary_name, output_path)
         try:
             output_path.chmod(0o644)
@@ -1169,17 +1121,11 @@ def discover_run_directories(paths: Sequence[str] | None) -> list[Path]:
         elif is_run_directory(root):
             candidates = [root]
         elif root.is_dir():
-            direct_children = sorted(
-                child
-                for child in root.iterdir()
-                if child.is_dir() and is_run_directory(child)
-            )
+            direct_children = sorted(child for child in root.iterdir() if child.is_dir() and is_run_directory(child))
             if direct_children:
                 candidates = direct_children
             else:
-                candidates = sorted(
-                    marker.parent for marker in root.rglob("run_summary.csv")
-                )
+                candidates = sorted(marker.parent for marker in root.rglob("run_summary.csv"))
         else:
             raise FileNotFoundError(f"path does not exist: {root}")
         for candidate in candidates:
@@ -1191,28 +1137,23 @@ def discover_run_directories(paths: Sequence[str] | None) -> list[Path]:
 
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        description="Render an HTML summary for analytics run CSV exports."
-    )
-    parser.add_argument(
+    parser = argparse.ArgumentParser(description="Render an HTML summary for analytics run CSV exports.")
+    _ = parser.add_argument(
         "paths",
         nargs="*",
-        help=(
-            "Run directories or a directory containing run directories. "
-            "Defaults to analytics/runs."
-        ),
+        help=("Run directories or a directory containing run directories. Defaults to analytics/runs."),
     )
-    parser.add_argument(
+    _ = parser.add_argument(
         "--template",
         default=str(DEFAULT_TEMPLATE),
         help="Jinja2 template to render (default: analytics/summary_template.html.j2)",
     )
-    parser.add_argument(
+    _ = parser.add_argument(
         "--output-name",
         default=DEFAULT_OUTPUT_NAME,
         help="HTML filename written inside each run directory (default: summary.html)",
     )
-    parser.add_argument(
+    _ = parser.add_argument(
         "--quiet",
         action="store_true",
         help="Only print errors.",
@@ -1245,9 +1186,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"Rendered {output_path}")
 
     if not args.quiet:
-        print(
-            f"Rendered {len(run_directories)} run summar{'y' if len(run_directories) == 1 else 'ies'}."
-        )
+        print(f"Rendered {len(run_directories)} run summar{'y' if len(run_directories) == 1 else 'ies'}.")
     return 0
 
 
