@@ -108,8 +108,8 @@ class CsvExporter:
         if recorder is not None:
             # First part of LiteLLM session ID
             short_id = re.sub(r"[^A-Za-z0-9_-]", "", recorder.run_id)[:8] or "run"
-            return recorder.output_dir / "runs" / f"{timestamp}_{short_id}"
-        return Path("analytics") / "runs" / f"{timestamp}_run"
+            return recorder.output_dir / f"{timestamp}_{short_id}"
+        return Path("analytics") / f"{timestamp}_run"
 
     def _agent_tables(
         self,
