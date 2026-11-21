@@ -32,6 +32,8 @@ class Settings(BaseSettings):
     SYSTEM_PROMPT_BASE: Path = Path(".")
     # How many requests an agent can make in a turn
     MAX_REQUESTS_PER_RUN: int | None = 50
+    # How many cycles the orchestrator performs
+    MAX_ORCHESTRATOR_CYCLES: int | None = 50
 
     # Analytics options. The output directory is only created when a
     # recorder is explicitly exported; importing the package never touches disk.
@@ -50,7 +52,7 @@ class Settings(BaseSettings):
     def make_case_insensitive(cls, value: str) -> str:
         return value.upper()
 
-    @field_validator("MAX_REQUESTS_PER_RUN")
+    @field_validator("MAX_REQUESTS_PER_RUN", "MAX_ORCHESTRATOR_CYCLES")
     @classmethod
     def none_if_negative(cls, value: int) -> int | None:
         if value == -1:

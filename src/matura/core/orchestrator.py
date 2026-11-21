@@ -23,7 +23,7 @@ class Orchestrator:
     def __init__(
         self,
         max_depth: int = 3,
-        max_events: int = 50,
+        max_events: int | None = settings.MAX_ORCHESTRATOR_CYCLES,
         *,
         recorder: AnalyticsRecorder | None = None,
         workflow_name: str = "orchestrator",
@@ -40,7 +40,7 @@ class Orchestrator:
         self.tasks: dict[int, Task] = {}
         self.queue: list[TaskExecutionEvent] = []
         self.max_depth: int = max_depth  # Avoid infinite delegation
-        self.max_events: int = max_events
+        self.max_events: int | None = max_events
         self._next_task_id: int = 0
         self.root_task_id: int | None = None
 
@@ -95,7 +95,7 @@ class Orchestrator:
                             workflow_name=self.workflow_name,
                             config={
                                 "max_depth": self.max_depth,
-                                "max_events": self.max_events,
+                                "max_events": (self.max_events if self.max_events else -1),
                                 "max_requests_per_run": settings.MAX_REQUESTS_PER_RUN,
                             },
                         )
@@ -113,12 +113,12 @@ class Orchestrator:
                     logger.exception("Failed to initialise run analytics")
 
             self._run_active = True
-            while self.queue and steps < self.max_events:
+            while self.queue and (not self.max_events or steps < self.max_events):
                 event = self.queue.pop(0)
                 self._run_agent_turn(event)
                 steps += 1
 
-            self._max_events_reached = bool(self.queue and steps >= self.max_events)
+            self._max_events_reached = not self.max_events or bool(self.queue and steps >= self.max_events)
             # root_task_id is set in init
             if self.root_task_id is None:
                 raise RuntimeError(
