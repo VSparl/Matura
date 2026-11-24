@@ -1,4 +1,4 @@
-.PHONY: help test clean sandbox deps
+.PHONY: help test clean sandbox deps post
 .DEFAULT_GOAL := help
 
 # How much space to leave for the commands in the help message
@@ -26,3 +26,10 @@ sandbox: ## Clear the sandbox directory
 deps: ## Install dependencies using `uv`
 	@echo "Installing dependencies..."
 	@uv sync
+
+post: ## Reconciliate the analytics files of the last run
+	@$(eval LAST_FOLDER := $(shell ls -td ~/programming/Matura/analytics/v1/*/ | head -1))
+	@mv ./app.log $(LAST_FOLDER)
+	@cp ./analytics/human_analysis.csv $(LAST_FOLDER)
+	@python3 ./analytics/render_summary.py $(LAST_FOLDER)
+	@nvim $(LAST_FOLDER)human_analysis.csv
