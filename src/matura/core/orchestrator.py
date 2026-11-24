@@ -198,7 +198,7 @@ class Orchestrator:
     ) -> Task:
         # Set task depth and ensure it doesn't cross the threshold
         depth = 0 if parent_id is None else self.tasks[parent_id].depth + 1
-        if depth > self.max_depth:
+        if depth >= self.max_depth:
             logger.warning(
                 "Attempt to create task from #%s rejected due to depth limit of %s",
                 depth,
