@@ -47,6 +47,9 @@ class Settings(BaseSettings):
     LOG_LEVEL: Literal["DEBUG", "INFO", "WARNING", "ERROR", "FATAL"] = "INFO"
     LOG_PATH: Path | None = None
 
+    # NTFY url for sending notifications when agents finish
+    NTFY_URL: str = None
+
     @field_validator("LOG_LEVEL", mode="before")
     @classmethod
     def make_case_insensitive(cls, value: str) -> str:

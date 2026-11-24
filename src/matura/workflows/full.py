@@ -8,11 +8,11 @@ from pydantic_ai_harness import Coder, FileSystem
 from matura.analytics import AnalyticsRecorder
 from matura.core.algonaut import Algonaut, AlgonautSettings, Registry
 from matura.core.orchestrator import Orchestrator
-from matura.core.setup import logger
+from matura.core.setup import logger, settings
 from matura.core.tasks import Task
 
-SANDBOX_DIR: Path = Path(".", "sandbox")
-AGENT_PROMPT_ARGS: dict[str, str] = {"working_dir": str(SANDBOX_DIR.resolve())}
+SANDBOX_DIR: Path = Path("~", "programming", "agent_sandboxes", "weather-api-v2").expanduser().resolve()
+AGENT_PROMPT_ARGS: dict[str, str] = {"working_dir": str(SANDBOX_DIR)}
 
 # One recorder is shared by every agent and the orchestrator for this run.
 analytics: AnalyticsRecorder = AnalyticsRecorder(workflow_name="full")
@@ -60,9 +60,7 @@ coder: Algonaut = Algonaut(
         system_prompt=Path("full", "dev", "coder.md"),
         jinja_args=AGENT_PROMPT_ARGS,
     ),
-    capabilities=[
-        Coder(workspace=SANDBOX_DIR, subagents=[])
-    ],
+    capabilities=[Coder(workspace=SANDBOX_DIR, subagents=[])],
     recorder=analytics,
 )
 
@@ -132,6 +130,25 @@ researcher: Algonaut = Algonaut(
     recorder=analytics,
 )
 
+
+def notify_finish(success: bool) -> None:
+    """Send a mobile notification once the orchestration run is finished"""
+    if not settings.NTFY_URL:
+        logger.warning("No ntfy URL is specified in the .env file")
+        return
+    import subprocess
+
+    _ = subprocess.run(
+        [
+            "curl",
+            "-H", "Title: Algonaut run " + ("finished" if success else "FAILED"),
+            "-H", "Priority: high",
+            "-d", "Agent run " + ("encountered no errors." if success else "exited with errors!"),
+            settings.NTFY_URL,
+        ]
+    )
+
+
 # Setup
 SANDBOX_DIR.mkdir(exist_ok=True)
 orchestrator: Orchestrator = Orchestrator(recorder=analytics, workflow_name="full")
@@ -148,9 +165,10 @@ if __name__ == "__main__":
                 "JSON format, and caches results for 15 minutes to save costs.",
             )
             result: Task = orchestrator.run()
-            print(
-                f"{result.assignee_id} has completed the root task:\n\n{result.result}"
-            )
+            print(f"{result.assignee_id} has completed the root task:\n\n{result.result}")
+            notify_finish(True)
+    except Exception:
+        notify_finish(False)
     finally:
         # `Orchestrator.run()` exports on normal and exceptional termination;
         # this final fallback covers setup failures before the run starts.
