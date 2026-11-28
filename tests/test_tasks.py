@@ -233,7 +233,7 @@ class OrchestratorTurnTests(unittest.TestCase):
         self.assertEqual(task.result, "agent returned no response")
 
     def test_failed_task_enqueues_parent_with_failure_reason(self) -> None:
-        orchestrator = Orchestrator(max_events=1)
+        orchestrator = Orchestrator(max_turns=1)
         root = orchestrator.create_task(None, self.ceo.id, "top")
         child = orchestrator.create_task(root.id, self.coder.id, "will fail")
         orchestrator.root_task_id = root.id
@@ -411,7 +411,7 @@ class OrchestrationFlowTests(unittest.TestCase):
     def test_successful_turn_does_not_auto_complete_task(self) -> None:
         # Limit the loop to a single turn: this test only observes the CEO's
         # delegation turn and must not run the (unpatched) child agent.
-        orchestrator = Orchestrator(max_events=1)
+        orchestrator = Orchestrator(max_turns=1)
         orchestrator.init(self.ceo.id, "top task")
 
         calls: list[dict[str, object]] = []
@@ -431,7 +431,7 @@ class OrchestrationFlowTests(unittest.TestCase):
     def test_max_events_stops_the_loop(self) -> None:
         recorder = AnalyticsRecorder(auto_export=False)
         orchestrator = Orchestrator(
-            max_events=1,
+            max_turns=1,
             recorder=recorder,
             export_analytics=False,
         )
@@ -456,7 +456,7 @@ class OrchestrationFlowTests(unittest.TestCase):
     def test_unlimited_events_runs_until_root_task_completes(self) -> None:
         recorder = AnalyticsRecorder(auto_export=False)
         orchestrator = Orchestrator(
-            max_events=None,
+            max_turns=None,
             recorder=recorder,
             export_analytics=False,
         )

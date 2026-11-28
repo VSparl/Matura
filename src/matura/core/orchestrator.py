@@ -23,7 +23,7 @@ class Orchestrator:
     def __init__(
         self,
         max_depth: int = 3,
-        max_events: int | None = settings.MAX_ORCHESTRATOR_CYCLES,
+        max_turns: int | None = settings.MAX_ORCHESTRATOR_CYCLES,
         *,
         recorder: AnalyticsRecorder | None = None,
         workflow_name: str = "orchestrator",
@@ -41,7 +41,7 @@ class Orchestrator:
         self.tasks: dict[int, Task] = {}
         self.queue: list[TaskExecutionEvent] = []
         self.max_depth: int = max_depth  # Avoid infinite delegation
-        self.max_events: int | None = max_events
+        self.max_events: int | None = max_turns
         self._next_task_id: int = 0
         self.root_task_id: int | None = None
 
