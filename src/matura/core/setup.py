@@ -29,7 +29,9 @@ class Settings(BaseSettings):
     LITELLM_API_BASE: str = "http://127.0.0.1:4000"
 
     # Base directory in which to look for system prompts
-    SYSTEM_PROMPT_BASE: Path = Path(".")
+    SYSTEM_PROMPT_BASE: Path = Path(".", "src", "matura", "prompts")
+    # Workspace exposed to file-system and coding tools
+    SANDBOX_DIR: Path = Path("sandbox")
     # How many requests an agent can make in a turn
     MAX_REQUESTS_PER_RUN: int | None = 50
     # How many cycles the orchestrator performs
@@ -48,7 +50,7 @@ class Settings(BaseSettings):
     LOG_PATH: Path | None = None
 
     # NTFY url for sending notifications when agents finish
-    NTFY_URL: str = None
+    NTFY_URL: str | None = None
 
     @field_validator("LOG_LEVEL", mode="before")
     @classmethod
@@ -71,7 +73,7 @@ class Settings(BaseSettings):
             raise ValueError("analytics payload limit must be non-negative")
         return value
 
-    @field_validator("SYSTEM_PROMPT_BASE", "LOG_PATH", "ANALYTICS_OUTPUT_DIR")
+    @field_validator("SYSTEM_PROMPT_BASE", "SANDBOX_DIR", "LOG_PATH", "ANALYTICS_OUTPUT_DIR")
     @classmethod
     def resolve_path(cls, value: Path | None) -> Path | None:
         if not value:

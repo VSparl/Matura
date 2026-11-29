@@ -11,8 +11,7 @@ from matura.core.orchestrator import Orchestrator
 from matura.core.setup import logger, settings
 from matura.core.tasks import Task
 
-SANDBOX_DIR: Path = Path("~", "programming", "agent_sandboxes", "weather-api-v2").expanduser().resolve()
-AGENT_PROMPT_ARGS: dict[str, str] = {"working_dir": str(SANDBOX_DIR)}
+AGENT_PROMPT_ARGS: dict[str, str] = {"working_dir": str(settings.SANDBOX_DIR)}
 
 # One recorder is shared by every agent and the orchestrator for this run.
 analytics: AnalyticsRecorder = AnalyticsRecorder(workflow_name="full")
@@ -27,7 +26,7 @@ ceo: Algonaut = Algonaut(
         jinja_args=AGENT_PROMPT_ARGS,
     ),
     capabilities=[
-        FileSystem(root_dir=SANDBOX_DIR, read_only=True, protected_patterns=[]),
+        FileSystem(root_dir=settings.SANDBOX_DIR, read_only=True, protected_patterns=[]),
     ],
     recorder=analytics,
 )
@@ -46,7 +45,7 @@ dev_lead: Algonaut = Algonaut(
         jinja_args=AGENT_PROMPT_ARGS,
     ),
     capabilities=[
-        FileSystem(root_dir=SANDBOX_DIR, read_only=True, protected_patterns=[]),
+        FileSystem(root_dir=settings.SANDBOX_DIR, read_only=True, protected_patterns=[]),
     ],
     recorder=analytics,
 )
@@ -60,7 +59,7 @@ coder: Algonaut = Algonaut(
         system_prompt=Path("full", "dev", "coder.md"),
         jinja_args=AGENT_PROMPT_ARGS,
     ),
-    capabilities=[Coder(workspace=SANDBOX_DIR, subagents=[])],
+    capabilities=[Coder(workspace=settings.SANDBOX_DIR, subagents=[])],
     recorder=analytics,
 )
 
@@ -74,7 +73,7 @@ reviewer: Algonaut = Algonaut(
         jinja_args=AGENT_PROMPT_ARGS,
     ),
     capabilities=[
-        FileSystem(root_dir=SANDBOX_DIR, read_only=False, protected_patterns=[]),
+        FileSystem(root_dir=settings.SANDBOX_DIR, read_only=False, protected_patterns=[]),
     ],
     recorder=analytics,
 )
@@ -93,7 +92,7 @@ research_lead: Algonaut = Algonaut(
         jinja_args=AGENT_PROMPT_ARGS,
     ),
     capabilities=[
-        FileSystem(root_dir=SANDBOX_DIR, read_only=True, protected_patterns=[]),
+        FileSystem(root_dir=settings.SANDBOX_DIR, read_only=True, protected_patterns=[]),
     ],
     recorder=analytics,
 )
@@ -108,7 +107,7 @@ analyst: Algonaut = Algonaut(
         jinja_args=AGENT_PROMPT_ARGS,
     ),
     capabilities=[
-        FileSystem(root_dir=SANDBOX_DIR, read_only=False, protected_patterns=[]),
+        FileSystem(root_dir=settings.SANDBOX_DIR, read_only=False, protected_patterns=[]),
     ],
     recorder=analytics,
 )
@@ -125,7 +124,7 @@ researcher: Algonaut = Algonaut(
     capabilities=[
         WebSearch(native=False, local=True),  # Native search not supported by LiteLLM -> use DDG
         WebFetch(native=False, local=True),
-        FileSystem(root_dir=SANDBOX_DIR, read_only=False, protected_patterns=[]),
+        FileSystem(root_dir=settings.SANDBOX_DIR, read_only=False, protected_patterns=[]),
     ],
     recorder=analytics,
 )
@@ -148,25 +147,23 @@ def notify_finish(success: bool) -> None:
         ]
     )
 
-
 # Setup
-SANDBOX_DIR.mkdir(exist_ok=True)
+settings.SANDBOX_DIR.mkdir(parents=True, exist_ok=True)
 orchestrator: Orchestrator = Orchestrator(recorder=analytics, workflow_name="full")
 
 if __name__ == "__main__":
     try:
-        if input("Run full task? [Y/n] ").lower() != "n":
-            orchestrator.init(
-                "ceo@ceo",
-                "A client needs a 'Unified Weather & Air Quality' API. They don't "
-                "want to manage multiple API keys for different providers. We need "
-                "to build a proxy service that aggregates data from at least two "
-                "different weather APIs, normalizes the output into a single custom "
-                "JSON format, and caches results for 15 minutes to save costs.",
-            )
-            result: Task = orchestrator.run()
-            print(f"{result.assignee_id} has completed the root task:\n\n{result.result}")
-            notify_finish(True)
+        orchestrator.init(
+            "ceo@ceo",
+            "A client needs a 'Unified Weather & Air Quality' API. They don't "
+            "want to manage multiple API keys for different providers. We need "
+            "to build a proxy service that aggregates data from at least two "
+            "different weather APIs, normalizes the output into a single custom "
+            "JSON format, and caches results for 15 minutes to save costs.",
+        )
+        result: Task = orchestrator.run()
+        print(f"{result.assignee_id} has completed the root task:\n\n{result.result}")
+        notify_finish(True)
     except Exception:
         notify_finish(False)
     finally:

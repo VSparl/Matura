@@ -23,3 +23,6 @@ wheels/
 !/analytics/README.md
 !/analytics/render_summary.py
 !/analytics/summary_template.html.j2
+
+# Agent workspace
+/sandbox/

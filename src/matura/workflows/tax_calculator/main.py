@@ -11,11 +11,10 @@ from matura.core.orchestrator import Orchestrator
 from matura.core.setup import logger, settings
 from matura.core.tasks import Task
 
-SANDBOX_DIR: Path = Path("~", "programming", "agent_sandboxes", "finsim_v1").expanduser().resolve()
-AGENT_PROMPT_ARGS: dict[str, str] = {"working_dir": str(SANDBOX_DIR)}
+AGENT_PROMPT_ARGS: dict[str, str] = {"working_dir": str(settings.SANDBOX_DIR)}
 
 # One recorder is shared by every agent and the orchestrator for this run.
-analytics: AnalyticsRecorder = AnalyticsRecorder(workflow_name="full")
+analytics: AnalyticsRecorder = AnalyticsRecorder(workflow_name="tax_calculator")
 
 ceo: Algonaut = Algonaut(
     role="ceo",
@@ -27,7 +26,7 @@ ceo: Algonaut = Algonaut(
         jinja_args=AGENT_PROMPT_ARGS,
     ),
     capabilities=[
-        FileSystem(root_dir=SANDBOX_DIR, read_only=True, protected_patterns=[]),
+        FileSystem(root_dir=settings.SANDBOX_DIR, read_only=True, protected_patterns=[]),
     ],
     recorder=analytics,
 )
@@ -46,7 +45,7 @@ dev_lead: Algonaut = Algonaut(
         jinja_args=AGENT_PROMPT_ARGS,
     ),
     capabilities=[
-        FileSystem(root_dir=SANDBOX_DIR, read_only=True, protected_patterns=[]),
+        FileSystem(root_dir=settings.SANDBOX_DIR, read_only=True, protected_patterns=[]),
     ],
     recorder=analytics,
 )
@@ -60,7 +59,7 @@ coder: Algonaut = Algonaut(
         system_prompt=Path("full", "dev", "coder.md"),
         jinja_args=AGENT_PROMPT_ARGS,
     ),
-    capabilities=[Coder(workspace=SANDBOX_DIR, subagents=[])],
+    capabilities=[Coder(workspace=settings.SANDBOX_DIR, subagents=[])],
     recorder=analytics,
 )
 
@@ -74,7 +73,7 @@ reviewer: Algonaut = Algonaut(
         jinja_args=AGENT_PROMPT_ARGS,
     ),
     capabilities=[
-        FileSystem(root_dir=SANDBOX_DIR, read_only=False, protected_patterns=[]),
+        FileSystem(root_dir=settings.SANDBOX_DIR, read_only=False, protected_patterns=[]),
     ],
     recorder=analytics,
 )
@@ -88,7 +87,7 @@ designer: Algonaut = Algonaut(
         system_prompt=Path("full", "dev", "ux.md"),
         jinja_args=AGENT_PROMPT_ARGS,
     ),
-    capabilities=[Coder(workspace=SANDBOX_DIR, subagents=[])],
+    capabilities=[Coder(workspace=settings.SANDBOX_DIR, subagents=[])],
     recorder=analytics,
 )
 
@@ -106,7 +105,7 @@ research_lead: Algonaut = Algonaut(
         jinja_args=AGENT_PROMPT_ARGS,
     ),
     capabilities=[
-        FileSystem(root_dir=SANDBOX_DIR, read_only=True, protected_patterns=[]),
+        FileSystem(root_dir=settings.SANDBOX_DIR, read_only=True, protected_patterns=[]),
     ],
     recorder=analytics,
 )
@@ -121,7 +120,7 @@ analyst: Algonaut = Algonaut(
         jinja_args=AGENT_PROMPT_ARGS,
     ),
     capabilities=[
-        FileSystem(root_dir=SANDBOX_DIR, read_only=False, protected_patterns=[]),
+        FileSystem(root_dir=settings.SANDBOX_DIR, read_only=False, protected_patterns=[]),
     ],
     recorder=analytics,
 )
@@ -138,7 +137,7 @@ researcher: Algonaut = Algonaut(
     capabilities=[
         WebSearch(native=False, local=True),  # Native search not supported by LiteLLM -> use DDG
         WebFetch(native=False, local=True),
-        FileSystem(root_dir=SANDBOX_DIR, read_only=False, protected_patterns=[]),
+        FileSystem(root_dir=settings.SANDBOX_DIR, read_only=False, protected_patterns=[]),
     ],
     recorder=analytics,
 )
@@ -166,17 +165,16 @@ def notify_finish(success: bool) -> None:
 
 
 # Setup
-SANDBOX_DIR.mkdir(exist_ok=True)
-task: str = Path(".", "brief.md").expanduser().resolve().read_text()
-orchestrator: Orchestrator = Orchestrator(recorder=analytics, workflow_name="full")
+settings.SANDBOX_DIR.mkdir(parents=True, exist_ok=True)
+task: str = Path(Path(__file__).resolve().parent, "brief.md").expanduser().resolve().read_text()
+orchestrator: Orchestrator = Orchestrator(recorder=analytics, workflow_name="tax_calculator")
 
 if __name__ == "__main__":
     try:
-        if input("Run full task? [Y/n] ").lower() != "n":
-            orchestrator.init("ceo@ceo", task)
-            result: Task = orchestrator.run()
-            print(f"{result.assignee_id} has completed the root task:\n\n{result.result}")
-            notify_finish(True)
+        orchestrator.init("ceo@ceo", task)
+        result: Task = orchestrator.run()
+        print(f"{result.assignee_id} has completed the root task:\n\n{result.result}")
+        notify_finish(True)
     except Exception:
         notify_finish(False)
     finally:
