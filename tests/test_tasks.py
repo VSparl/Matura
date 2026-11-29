@@ -111,7 +111,7 @@ class TaskCreationTests(unittest.TestCase):
         self.assertIs(orchestrator.tasks[1], child)
 
     def test_create_task_enforces_max_depth(self) -> None:
-        orchestrator = Orchestrator(max_depth=1)
+        orchestrator = Orchestrator(max_depth=2)
 
         root = orchestrator.create_task(None, "ceo@firm", "top")
         child = orchestrator.create_task(root.id, "lead@dev", "middle")

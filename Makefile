@@ -9,7 +9,7 @@ help:
 
 test: ## Run all unit tests
 	@echo "Running all tests in tests/..."
-	@LOG_LEVEL="FATAL" .venv/bin/python -m unittest discover -s tests
+	@LOG_LEVEL="FATAL" ANALYTICS_CAPTURE_CONTENT=false .venv/bin/python -m unittest discover -s tests
 	@echo "Done."
 
 clean: ## Remove python build files
