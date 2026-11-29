@@ -15,9 +15,11 @@ wheels/
 # Logs
 *.log
 
-# Analytics exports. Keep the report renderer in version control while
-# ignoring generated per-run CSV/HTML artifacts.
+# Analytics exports. Keep the report renderer and default human review
+# template in version control while ignoring generated per-run
+# CSV/HTML artifacts.
 /analytics/*
+!/analytics/human_analysis.csv
 !/analytics/README.md
 !/analytics/render_summary.py
 !/analytics/summary_template.html.j2
