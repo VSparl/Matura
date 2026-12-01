@@ -1,0 +1,18 @@
+# Version control and local tooling
+.git
+.gitignore
+.venv
+**/__pycache__
+**/*.py[cod]
+
+# Secrets and local runtime state
+.env
+*.log
+sandbox
+analytics/*
+
+# Stuff that's not required by the container running only the agents
+writing
+tests
+src/matura/proxy
+Makefile

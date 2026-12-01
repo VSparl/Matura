@@ -1,0 +1,21 @@
+services:
+  algonauts:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: algonaut:latest
+    container_name: algonauts
+    init: true  # Handle stop signals properly
+    env_file:
+      - .env
+    volumes:
+      - ./sandbox:/sandbox
+      - ./analytics/v2:/analytics
+    environment:
+      # Host directories are the only writable state shared with the container
+      SANDBOX_DIR: /sandbox
+      ANALYTICS_OUTPUT_DIR: /analytics
+    network_mode: host
+
+    # Which workflow to execute; can be overridden by the MATURA_WORKFLOW env var
+    command: ["${MATURA_WORKFLOW:-matura.workflows.default.main}"]
