@@ -40,7 +40,7 @@ dev_lead: Algonaut = Algonaut(
     team=DEV_TEAM,
     description="Team lead for development team.",
     settings=AlgonautSettings(
-        model_names=["general-small", "coding-medium", "coding-large"],
+        model_names=["general-small", "coding-medium"],
         system_prompt=Path("full", "dev", "lead.md"),
         jinja_args=AGENT_PROMPT_ARGS,
     ),
@@ -55,7 +55,7 @@ coder: Algonaut = Algonaut(
     team=DEV_TEAM,
     description="Writes code.",
     settings=AlgonautSettings(
-        model_names=["coding-small", "coding-medium", "coding-large"],
+        model_names=["coding-small", "coding-medium"],
         system_prompt=Path("full", "dev", "coder.md"),
         jinja_args=AGENT_PROMPT_ARGS,
     ),
@@ -83,7 +83,7 @@ designer: Algonaut = Algonaut(
     team=DEV_TEAM,
     description="UX designer",
     settings=AlgonautSettings(
-        model_names=["coding-medium", "coding-large"],
+        model_names=["coding-medium"],
         system_prompt=Path("full", "dev", "ux.md"),
         jinja_args=AGENT_PROMPT_ARGS,
     ),
