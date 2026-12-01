@@ -1038,6 +1038,30 @@ ideas for the graphs themselves as well as the data I use for it and the conclus
 draw, those are mine. The AI serves strictly as an implementation tool so I don't waste
 time learning a new scripting language to make graphs in my paper.
 
+= Pydantic AI Library Patch
+
+#time_context[01.12.2026]
+
+As the time of the deadline nears, I work less and less on the project itself and much
+more on the paper, gathering data and finishing touches to the project. However, something
+that kept occuring was agents getting seemingly completely harmless commands denied when
+executing the `run_command` tool of the `Shell` capability inside of the `Coder` aggregate
+capability. For example, an agent running something like `cd /sandbox && echo "test"`
+would see that both the `cd` and the `echo` commands were denied. I double- and
+triple-checked to see that I never defined a command allowlist anywhere and the docs
+confirmed my theory that the default behaviour of the `Coder` capability was to initialise
+a `Shell` with `denied_commands=[]`, meaning that everything is allowed. However, this
+seemed not to be the case. When I then checked the actual implementation of the
+`Coder.__init__()` function, `Shell` was defined with a default set of `allowed_commands`,
+meaning that an automatic whitelist was built, even though I never passed anything to
+`Coder`. Seeing as this was a relatively simple patch to apply in comparison to
+re-creating the entire `Coder` class as a composite of multiple other capabilities, I
+simply modified the library source file and added a `make` target for applying the patch.
+I also modify the venv that gets created inside the container to include the patch, and
+tests have shown the agents now have access to the expected toolset---that is to say, an
+unrestricted command line. Since they are designed to run in Docker containers, I deem
+that acceptable.
+
 #pagebreak()
 #bibliography("bibliography.bib", style: "ieee")
 

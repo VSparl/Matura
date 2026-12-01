@@ -45,6 +45,8 @@ endef
 help:
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-${COMMAND_COL_WIDTH}s\033[0m %s\n", $$1, $$2}'
 
+init: deps patch  ## Initialise the repository, installing dependencies and applying patches
+
 test: ## Run all unit tests
 	@echo "Running all tests in tests/..."
 	@LOG_LEVEL="FATAL" ANALYTICS_CAPTURE_CONTENT=false .venv/bin/python -m unittest discover -s tests
@@ -82,3 +84,8 @@ raspi-load: build-arm  ## Build the docker image and load it directly onto the R
 	@scp ./algonaut-arm.tar.gz raspi:~/
 	@ssh raspi -t "docker load < algonaut-arm.tar.gz && rm algonaut-arm.tar.gz"
 	@rm ./algonaut-arm.tar.gz
+
+patch:  ## Apply coder shell allow/denylist capability patch
+	@cp -f ./src/matura/patches/_capability.py "$$(python -c 'import pathlib, pydantic_ai_harness; print(pathlib.Path(pydantic_ai_harness.__file__).parent / "coder" / "_capability.py")')"
+# cp -f ./src/matura/patches/_capability.py \
+#         "$(python -c 'import pathlib, pydantic_ai_harness; print(pathlib.Path(pydantic_ai_harness.__file__).parent / "coder" / "_capability.py")')"
