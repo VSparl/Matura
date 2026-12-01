@@ -22,9 +22,10 @@ Ask in small batches, in whatever order the conversation dictates. Do not explai
 3. **What can a user DO with it?** Walk the journey: what action does the user take, and what do they see after? Keep asking until the main loop is clear.
 4. **How should it FEEL?** Get concrete tone/vibe in the user's words — adjectives, examples, references ("like a federal statistics office reporting on something trivial") — not just "nice."
 5. **Any concrete specs?** Exact behaviors, numbers, limits, and constraints the user already has (a merge radius, a character limit, a required tech stack, a language). Capture these precisely — they become requirements.
-6. **What does "good" look like to them?** What would make them proud to show it (fast, funny, polished, works on a phone). This becomes the quality bar.
-7. **What is definitely out of scope?** Ask directly — users usually have implicit "don't build that" boundaries.
-8. **Anything to handle responsibly?** Privacy, personal data, safety — only if the product touches them.
+6. **Where will it run?** The primary question here is whether it should be dockerisable. If the user doesn't know or care, assume a docker-compatible build by default.
+7. **What does "good" look like to them?** What would make them proud to show it (fast, funny, polished, works on a phone). This becomes the quality bar.
+8. **What is definitely out of scope?** Ask directly — users usually have implicit "don't build that" boundaries.
+9. **Anything to handle responsibly?** Privacy, personal data, safety — only if the product touches them.
 
 ## Step 2 — Think ahead: resolve every product decision before writing
 
