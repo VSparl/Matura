@@ -18,8 +18,8 @@ from matura.core.orchestrator import Orchestrator
 from matura.core.setup import logger, settings
 from matura.core.tasks import Task
 
-WORKFLOW_NAME: str = "Marroni-Preisindex"
-BRIEF_FILENAME: str = "brief_maroni.md"
+WORKFLOW_NAME: str = "Blockchain_Voting"
+BRIEF_FILENAME: str = "brief_voting.md"
 
 AGENT_PROMPT_ARGS: dict[str, str] = {"working_dir": str(settings.SANDBOX_DIR)}
 
