@@ -170,12 +170,14 @@ task: str = Path(Path(__file__).resolve().parent, "brief.md").expanduser().resol
 orchestrator: Orchestrator = Orchestrator(recorder=analytics, workflow_name="tax_calculator")
 
 if __name__ == "__main__":
+    logger.info("Running workflow tax_calculator")
     try:
         orchestrator.init("ceo@ceo", task)
         result: Task = orchestrator.run()
         print(f"{result.assignee_id} has completed the root task:\n\n{result.result}")
         notify_finish(True)
-    except Exception:
+    except Exception as e:
+        logger.critical(e)
         notify_finish(False)
     finally:
         # `Orchestrator.run()` exports on normal and exceptional termination;

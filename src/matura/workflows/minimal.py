@@ -1,5 +1,6 @@
 from pathlib import Path
 
+from matura.core.setup import logger
 from pydantic_ai.capabilities import WebFetch, WebSearch
 
 from matura.analytics import AnalyticsRecorder
@@ -37,13 +38,12 @@ research_lead: Algonaut = Algonaut(
 
 
 if __name__ == "__main__":
+    logger.info(f"Running workflow {__file__}")
     orchestrator: Orchestrator = Orchestrator(
         recorder=analytics, workflow_name="minimal"
     )
-    root_task: str = (
-        input("Enter root task for CEO, leave empty for default: ")
-        or "What are the most recent developments in American politics, and how does it influence the coming two years?"
-    )
+    root_task: str = "What are the most recent developments in American politics, and how does it influence the coming two years?"
+
     orchestrator.init(
         "ceo@ceo",
         f"Answer the following question using methods and tools at your disposal as a CEO:\n{root_task}",

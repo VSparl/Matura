@@ -152,6 +152,7 @@ settings.SANDBOX_DIR.mkdir(parents=True, exist_ok=True)
 orchestrator: Orchestrator = Orchestrator(recorder=analytics, workflow_name="full")
 
 if __name__ == "__main__":
+    logger.info(f"Running workflow {__file__}")
     try:
         orchestrator.init(
             "ceo@ceo",
@@ -164,7 +165,8 @@ if __name__ == "__main__":
         result: Task = orchestrator.run()
         print(f"{result.assignee_id} has completed the root task:\n\n{result.result}")
         notify_finish(True)
-    except Exception:
+    except Exception as e:
+        logger.critical(e)
         notify_finish(False)
     finally:
         # `Orchestrator.run()` exports on normal and exceptional termination;
