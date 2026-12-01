@@ -3,6 +3,10 @@
 // -------------------------------------------------------------------
 #import "../style.typ": template, time_context
 
+#let todo(body) = {
+  highlight(fill: yellow, [_TODO_: #body])
+}
+
 #show: template.with(
   label: "Process Journal",
 )
@@ -799,6 +803,240 @@ Pydantic AI does expose settings for more advanced parametres in their `Agent`
 configuration, it is still at the inference provider's discretion to actually accept and
 respect those parametres.
 
+= History Surgery Revision<history-surgery>
+
+#time_context[20.10.2026]
+
+I've stumbled upon a bug that was quite hard to find and that seems to be the cause of
+some unpredictable behaviour that has lead to e.g. agents executing the same tool call
+endlessly because the patch that _would_ be introduced into their history by the tool
+wasn't visible in that run, as Pydantic AI makes a copy of the agent's history at the time
+of a `run_sync()` call and modifies that history until `run_sync` returns, which is not
+necessarily after only one call to the LLM.
+
+This means that functions that changed `Algnaut.current_context` did change the context,
+but it didn't reflect in Pydantic's copy of the history. After a call to `run_sync`,
+`current_context` then gets overwritten by `result.all_messages()` anyway to ensure that
+the program and the agent actually see the same history. Consequently, tools like
+`load_thread` shouldn't modify the LLM's context directly, but rather return their results
+in plaintext. This also means that any KV cache built by the inference provider doesn't
+get invalidated as the tool call result is a simple append operation, incurring no cache
+costs.
+
+The only situation in which _modifying_ -- instead of _appending_ -- the agent's history
+is actually necessary is when the agent needs to unload a thread from its conversation
+history. This is mainly done to keep threads that are no longer needed out of the context
+window. Here, all messages with the `conversation_id` corresponding to the thread that
+should be removed are erased from context, leaving only the tool call that loaded them in
+the first place. Here, the tool call result gets *modified* to inform the agent that the
+conversation was unloaded. This means that the conversation history keeps its tool
+call/result structure. This is vital because malformed histories can have unpredictable
+consequences, with some providers even going as far as to return an HTTP 400 error if the
+history has tool calls that never got a result. While Pydantic AI does perform some
+cleanup of the history before sending it to the inference API, only relying on those
+reparation mechanisms would be unreliable.
+
+It should be noted that I did use GLM-5.3 with the DeepSeek Harness to scan the files and
+also look for possible causes of the bug in Pydantic's source code, which lead to the
+identification of the history-copying behaviour of Pydantic AI, which I believe I would
+hardly have found otherwise.
+
+= Agent behaviour
+
+#time_context[28.10.2026]
+
+Since the majority of the MAS is now functional, I can test and experiment more with how
+agents actually act in their environment, how they communicate with each other as well as
+how they handle the delegation of tasks. Real-world testing now surfaces patterns and
+phenomenons which I didn't account for in my initial implementation as I didn't anticipate
+issues of this kind. For example, an agent may exhibit undesirable behaviour by way of
+repeatedly calling the same tool with the same parametres, expecting different results.
+The orchestration system doesn't currently implement any safeguards against this over-use
+of compute resources, leading to an infinite loop lasting until the user runs out of
+credits on the inference API. Of course, this is highly counterproductive.
+
+Based on the findings outlined in @history-surgery as well as the agent's developed
+overview of the project, I further used the AI model to code a generic wrapper for agent
+tools which recognises such repeating patterns and breaks the cycle by informing the LLM
+of the cycle it currently finds itself in, as well as suggesting other paths that may lead
+to the agent getting "unstuck" from the cycle it is in. If the LLM continues the tool
+calls regardless, a hard limit will be enforced, leading to the `run_sync` escalation
+ladder continuing to the next model tier. The wrapper implements the `__wrapped__`
+attribute so Pydantic AI still has access to docstrings, return types and other attributes
+it uses to extract the information it supplies the LLM with when creating the tool call
+definitons.
+
+== Context and Clarity Requirements
+
+#time_context[02.11.2026]
+
+When giving the MAS concrete tasks to solve and checking the logs to see what walls the
+agents seem to hit, I've come across some interesting places where the LLMs seem to need a
+bit of a nudge to avoid overthinking a minor issue and thus spending many tokens on
+inconsequential matters. As such, I have implemented a few small changes to the
+information that is provided to the LLMs by various tools as well as the system prompt.
+Some examples of what was changed include:
+
++ The LLM doesn't know its own ID, which seems to be an issue even though it never needs
+  it. Nevertheless, `index_algonauts` now also informs the agent of its own ID.
+
++ The CEO doesn't know that the system operates synchronously, so it starts looking for a
+  `wait` tool before it checks its mail again. When it doesn't find one, it spends a lot
+  of time reasoning about what to do. Therefore, the system prompt now explains how the
+  system works to each agent.
+
++ The CEO frequently tries to implement the project without delegating any tasks, but it
+  doesn't have access to the necessary tools. To better inform the agent on how it should
+  approach the project, I have clarified the procedural requirements in the CEO's system
+  prompt.
+
++ The agents don't know what working directory they are in, leading to a tedious process
+  of failed tool calls to find it out. This often leads to the `run_sync` function
+  upgrading the models, resulting in higher costs. This has been mitigated by including
+  information on the working directory in the system prompt for every agent.
+
++ LLMs have no information about the world beyond their knowledge cutoff, resulting in
+  quite some funny behaviour when analysing their reasoning tokens. When confronted with
+  up-to-date information from e.g. a web search, they begin to assume that their
+  environment is a simulated future of some sorts, or other equally absurd scenarios. To
+  mitigate this, all Algonauts have received a new tool (`environment_information`) that
+  gives them basic information such as the current time and date as well as weekday, with
+  more information to come if I notice that something is missing during testing.
+
+== Graceful Error Handling
+
+Once agents start to perform longer tasks and coordinate with each other, interesting
+things start to appear that I did not anticipate. For example, the agent hits a usage
+limit for requests per run. While I could simply set the limit ridiculously high, this
+doesn't seem like an elegant solution. So far, I've been trying to implement a
+`Capability` that warns the agent when it's nearing the limit, but the agents simply seem
+to ignore it and hit the limit regardless. Since hitting the limit gives a Pydantic error,
+gracefully handling it without ignoring it outright is hard.
+
+#time_context[08.11.2026 -- morning]
+
+I have mitigated this issue by implementing the aforementioned capability for the agent to
+receive a warning when it's close to its request limit. However, while the agent does
+receive the warning, I have yet to observe any steps being taken to answer before the
+limit is reached. Reaching the limit leads to a tool call error that is not uniform
+depending on which tool was called, so catching it nicely is almost impossible. I have
+also implemented the possibility to disable the request limit altogether, though users
+shouldn't have to rely on that for the system to work. For now, I will move on to more
+pressing matters, as users are unlikely to choose tool calls limits that are so low that
+the agent hits them.
+
+#time_context[08.11.2026 -- evening]
+
+I have looked at the problem with fresh eyes and realised that I was writing the warning
+as a `SystemPromptPart`. Some providers ignore blocks marked as a system prompt if they're
+not at the beginning of the conversation, resulting in the block being sent but ignored. I
+have now modified it so it looks like an additional user request and the LLMs have started
+reacting very efficiently to the warning.
+
+Another issue was that since the warning now was a user message and no longer a system
+prompt part, the AI was prompted to respond after each warning. This meant that even if
+the LLM formulated its final response and finished its cycle, the warning that it is now
+one request closer to its limit would again prompt the next response. This would repeat
+until the requests are _actually_ exhausted, when Pydantic would throw an error. What is
+more, the errors weren't always the same ones, and finding out why was a great "aha"
+moment:
+
+Firstly, The `prepare_tools` function of the `WrapUpNearRequestLimit` capability removes
+all tool call definitions from context when the agent has only one request left, so the
+agent _cannot_ call any more tools and has to respond directly. However, this only removes
+*function* tools, not the native `WebSearchTool` that `OpenAIChatModel` uses (which is
+what `LiteLLMModel` seems to be based on). However, since `OpenAIChatModel` doesn't
+support native web search (it uses local DuckDuckGo instead), it raised a `UserError` when
+applying the tools to the agent's run. This is mitigated by explicitly disabling the
+native search tool parametre in the capability assignment.
+
+Secondly, I had mistakenly made the request cap persist across agent turns, meaning that
+the agent had a lifetime budget of requests instead of requests per turn. To fix this, the
+orchestrator now creates a separate `RunUsage` object for each turn, adding it to the
+agent's global usage pool upon run completion. This ensures that the capability reading
+from `ctx` sees the per-run usage and not the usage for all the calls the agent has made.
+
+Lastly, the remedy for the orchestrator sending request limit warnings back-to-back was to
+change the way it sends the warning: Instead of making it a separate prompt, it is now
+injected as a request part to the last prompt, meaning it doesn't separately trigger
+another response. As such, the first time the agent triggers the end of the loop using a
+plain response without tool calls, it is actually finished, the per-run usage is reset and
+the agent is ready for the next turn.
+
+= Full Agent Runs <full-runs>
+
+#time_context[21.11.2026]
+
+A lot has happened in the past few days, as I have implemented a full analytics suite
+using AI coding tools to speed up the process (it's a lot of boilerplate code, csv schemas
+etc.). I now have several full runs in which the whole MAS collaborates and churns for
+about 45 minutes, producing a fully functional weather data aggregation API (this is my
+test task) that caches responses from multiple third-party weather API providers.
+Everything that happens is logged in CSV files that can be used to supply the data for the
+numerical analysis of the results in the paper.
+
+It may be due to the fact that I selected too generic of an example, but the results
+significantly exceeded my expectations. From a single prompt to the CEO, the team
+coordinated on researching potential API endpoints, assessing factors such as cost, rate
+limits and reliability and reporting it back to the corresponding team lead. Afterwards,
+the development team implemented and iterated on the server backend, with strict checking
+for compliance with the documentation issued by the research team. All in all, this
+process resulted in a well-documented, fully useable API that I could deploy directly. I
+didn't need to do anything besides following the steps outlined in the repository
+`README.md` file.
+
+Below is the exact prompt I used, with no further user instructions:
+
+#align(center, box(width: 80%)[_A client needs a "Unified Weather & Air Quality" API. They
+don't want to manage multiple API keys for different providers. We need to build a proxy
+service that aggregates data from at least two different weather APIs, normalizes the
+output into a single custom JSON format, and caches results for 15 minutes to save
+costs._])
+
+== Extracting Analytics Data
+
+A full run as described in @full-runs produces over 7 MB of analytics data in the form of
+logs and `.csv` files (that equates to around 35k lines). With all this data, I can now
+find interesting patterns. While there are some things that I wanted to measure and
+compare from the start, I have noticed some interesting measurements that can be made to
+better showcase the process the harness itself uses, making the evaluation more
+project-specific.
+
+As such, here are some things that I will measure and showcase in graphs containing data
+extracted directly from the run-specific `.csv` files:
+
++ A multi-run overview showing the most important metrics for each run (total/failed tool
+  calls, messages exchanged, wall time, token usage, goal reached)
+
++ task delegation tree, showing the hierarchical structure of task delegation and their
+  order (shows how the org chart structure (recall @org-chart from a while ago) behaves in
+  a real-world example)
+
++ task completion timeline, with percentage of total tasks completed over time (shows how
+  quickly the agents create / catch up with tasks)
+
++ queue wait vs. execution time per task, per agent (shows the bottleneck that is
+  synchronous execution)
+
++ context growth within a turn (this also shows the `unload_thread` tool in action)
+
++ heatmap of which agent uses which tools and how often (this also shows the role
+  specialisation/distribution)
+
+Unfortunately, the cloud provider I'm using (Ollama Cloud) doesn't expose the cache hit
+statistics, though they would also have been quite interesting to see. For now, I'm going
+to leave them out and maybe revisit if I can use e.g. an OpenAI or Anthropic API key, as I
+believe they report cache hits.
+
+For the graphs themselves, I will be using typst directly to extract the information from
+the CSV files and display it in graphs. This way, I can make reausable functions where I
+can change the source of information and the graphics update automatically, should the
+need for data from different runs arise. Since writing advanced typst code in my paper is
+definitely not the purpose of this project, I will be relying on the help of AI coding
+tools to write the rudimentary code that extracts and displays the data. However, the
+ideas for the graphs themselves as well as the data I use for it and the conclusions I
+draw, those are mine. The AI serves strictly as an implementation tool so I don't waste
+time learning a new scripting language to make graphs in my paper.
 
 #pagebreak()
 #bibliography("bibliography.bib", style: "ieee")
