@@ -91,8 +91,6 @@ rest is human-made.
       run was marked as unsuccessful by human review.
     ],
   ),
-
-  // NEW: all agents have an automatic context management system
   (
     key: "marroni-v1",
     folder: "2026-11-30T20:08:44_8e70cf07",
@@ -104,35 +102,31 @@ rest is human-made.
       bought "Heissi Marroni", and the site ranks the locations by price. The user's
       location can be set automatically based on the device's location, and the search
       feature supports distance-based filtering for locations near the user.
+
+      For this run, all agents were equipped with the automatic context management system,
+      which allowed them to work for over two hours without encountering any errors. The
+      orchestration system ended the run because no more tasks were left in the queue and
+      the CEO didn't dispatch any new tasks. Therefore, the simulated consultancy reached
+      its defined goales and exited on its own accord. The resulting product worked with
+      no errors, precisely following the provided targets for the product as defined on
+      the specification. The service was also tested with several real users, who further
+      confirmed the features worked.
     ],
   ),
-  // Old V1 runs
-  /*
   (
-    key: "minimal-1",
-    folder: "../v1/2026-11-14T13:37:05_77b0eafe",
-    label: "Minimal 1",
-    workflow: "minimal",
+    key: "aye-v1",
+    folder: "2026-12-01T16:49:09_7a742c8d",
+    label: "Aye V1",
+    desc: [
+      Aye placeholder desc
+    ],
   ),
-  (
-    key: "full-1",
-    folder: "2026-11-17T21:58:57_2db5cdc2",
-    label: "Full 1",
-    workflow: "full",
-  ),
-  (
-    key: "full-2",
-    folder: "2026-11-21T12:56:11_94ee1880",
-    label: "Full 2",
-    workflow: "full",
-  ),
-  */
 )
 
 // Abbreviations for tool names so they fit in graphs
 #let short-tool(tool) = {
   let names = (
-    "update_task_statuses": "upd. status",
+    "update_task_status": "upd. status",
     "environment_information": "env. info",
     "inventory_agent_context": "inv. context",
     "create_directory": "mkdir",
@@ -155,6 +149,7 @@ rest is human-made.
     "duckduckgo_search": "web search",
     "web_fetch": "web fetch",
     "file_info": "file info",
+    "write_plan": "write plan",
   )
 
   names.at(tool, default: [#text(fill: red, "NO ALIAS"): #highlight(stroke: red, tool)])

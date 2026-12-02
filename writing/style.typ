@@ -39,7 +39,7 @@
 
 // Apply shared rules and render title page, TOC and document body
 #let template(
-  title: [When Bots Build the Product -- Process and Performance of Agentic AI Teams],
+  title: [When Bots Build the Product---Process and Performance of Agentic AI Teams],
   label: text(fill: red, "MISSING LABEL"), // Expected not to be the same everywhere
   author: "Victor Spârleanu",
   date: datetime.today(),
@@ -47,6 +47,8 @@
   supervisor: [Thomas Jenni],
   language_expert: [Dr. Phil. Urban Zihlmann],
   first_header_page: 3, // The first page to show headers and footers
+  title_page: true, // Whether the title page should be rendered
+  toc: true, // Whether the table of contents should be rendered
   body,
 ) = {
   // -------------------------------------------------------------------
@@ -67,18 +69,29 @@
     font: "Times New Roman",
     size: 12pt,
   )
-  // Set figure supplements to be abbreviations (IEEE standard)
-  show figure.where(kind: image): set figure(supplement: [Fig.])
-  show figure.where(kind: table): set figure(supplement: [Tab.])
+  // Font size in Bibliography
+  show bibliography: set text(size: 10pt)
+
+  // -------------------------------------------------------------------
+  // Tables & figures (modeled after IEEE style guide)
+  // -------------------------------------------------------------------
+  show figure: set block(spacing: 15.5pt)
+  show figure: set place(clearance: 15.5pt)
+
+  show figure.where(kind: table): set figure.caption(position: top, separator: [\ ])
+  show figure.where(kind: table): set text(size: 8pt)
+  show figure.where(kind: table): set figure(numbering: "I")
+  show figure.where(kind: table): set table(stroke: gray + 0.6pt)
+  show figure.where(kind: image): set figure(supplement: [Fig.], numbering: "1")
+
+  show figure.caption: set text(size: 8pt)
+  show figure.caption.where(kind: table): set align(center)
 
   // -------------------------------------------------------------------
   // Formatting Settings
   // -------------------------------------------------------------------
   // Set numbering style for all headings included in TOC
   set heading(numbering: "1.1")
-
-  // Make all figures use sans serif font
-  // #show figure: set text(font: sans_font, size: 9pt)  // TODO find better alternative for this
 
   // Set the font for all code (inline and block)
   // (Scaling it down to 0.9em often helps JetBrains Mono fit better inline with Times New Roman)
@@ -145,52 +158,56 @@
   // -------------------------------------------------------------------
   // Title Page
   // -------------------------------------------------------------------
-  // Position title in top third of the page
-  v(5cm)
+  if title_page {
+    // Position title in top third of the page
+    v(5cm)
 
-  // --- Title Section ---
-  align(center)[
-    #text(size: 16pt, fill: rgb("555555"))[#label]
+    // --- Title Section ---
+    align(center)[
+      #text(size: 16pt, fill: rgb("555555"))[#label]
 
-    #v(1em)
+      #v(1em)
 
-    // Main Title
-    #text(size: 24pt, weight: "bold", [#title])
+      // Main Title
+      #text(size: 24pt, weight: "bold", [#title])
 
-    #v(1.5em)
+      #v(1.5em)
 
-    // Subject & Date
-    #text(size: 14pt)[
-      #institution
+      // Subject & Date
+      #text(size: 14pt)[
+        #institution
 
-      #context document.date.display("[day].[month].[year]")
+        #context document.date.display("[day].[month].[year]")
+      ]
     ]
-  ]
 
-  // Push the metadata section further down
-  v(8cm)
+    // Push the metadata section further down
+    v(8cm)
 
-  // --- Metadata Section ---
-  grid(
-    columns: (1fr, 1fr),
-    align: (right, left),
-    column-gutter: 2em,
-    row-gutter: 1.2em,
+    // --- Metadata Section ---
+    grid(
+      columns: (1fr, 1fr),
+      align: (right, left),
+      column-gutter: 2em,
+      row-gutter: 1.2em,
 
-    // TODO Should I write "Author" or "Student"?
-    [*Author*], context document.author.first(),
-    // TODO Do I need to add anything to Mr. Jenni's Name?
-    [*Supervisor*], [#supervisor],
-    [*Language Expert*], [#language_expert],
-  )
+      // TODO Should I write "Author" or "Student"?
+      [*Author*], context document.author.first(),
+      // TODO Do I need to add anything to Mr. Jenni's Name?
+      [*Supervisor*], [#supervisor],
+      [*Language Expert*], [#language_expert],
+    )
 
-  pagebreak()
+    pagebreak()
+  }
 
   // -------------------------------------------------------------------
   // Table of Contents
   // -------------------------------------------------------------------
-  outline()
-  pagebreak()
+  if toc {
+    outline()
+    pagebreak()
+  }
 
   // -------------------------------------------------------------------
   // Content
