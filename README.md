@@ -65,7 +65,7 @@ You can install the required python version and dependencies using `uv`:
 # clone the repository
 git clone https://codeberg.org/VSparl/Matura.git ./Algonaut
 # set up the project
-cd ./Algonaut && uv sync
+make init
 # activate the virtual environment
 source ./.venv/bin/activate
 ```
