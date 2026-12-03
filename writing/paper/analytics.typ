@@ -17,6 +17,38 @@ rest is human-made.
 // All runs that should be taken into consideration for the statistics
 #let runs = (
   (
+    key: "weather-api",
+    folder: "2026-11-21T12:56:11_94ee1880",
+    label: "Weather API",
+    desc: [
+
+      This run served as an initial test for a project needing a longer execution frame.
+      The MAS was tasked with implementing a weather data API that aggregates results from
+      various providers, consolidating them in a single, unified API containing all
+      information gathered. A 15-minute caching window was requested to avoid re-querying
+      third-party severs redundantly. The task delegation system worked well, decomposing
+      the tasks into research-heavy aspects first. The research team investigated API
+      schemas and pricing models of existing weather data providers, writing a
+      documentation sheet along with recommendations for which services could be used to
+      power the proxy server. Then, the development team was invoked for the
+      implementation of the findings provided by the research team, writing a Python Flash
+      server to handle the API routes and caching. The development team also wrote the
+      documentation necessary to install and set up the server, requiring nothing further
+      than simply following the instructions in teh `README.md`file to start a working
+      weather API aggregation server.
+
+      While the final product did reach a functional stage, the generation was interrupted
+      due to an exceeded turn budget before the CEO could mark the entire run as completed
+      (as indicated by the `max_events_reached` marker). The conservative limits stem from
+      the testing phase and reveal the need for more generous constraints when aiming for
+      long-horizon tasks. To better assess the process and performance of the AI teams in
+      this MAS, all further testing runs were performed with any generation limits
+      disabled. This was made possible due to the low cost of inference when using
+      efficient open-weight models.
+
+    ],
+  ),
+  (
     key: "finsim-v1",
     folder: "2026-11-28T21:36:37_d175c528",
     label: "FinSim V1",
@@ -62,9 +94,9 @@ rest is human-made.
       agent's context grew unchecked, as the context compression system only applied to
       coding agents. Due to management agents presumably not needing to load too many
       files, a cleaner tool selection was chosen at the cost of having a larger context
-      with each turn. In sum, the agent run was cut short before the product could be
-      finalised, resulting in a codebase that could not yet be used, yielding the
-      "unsuccesful" label through human review.
+      with each turn. The agent run was cut short before the product could be finalised,
+      resulting in a codebase that could not yet be used, yielding the "unsuccesful" label
+      through human review.
     ],
   ),
   (
@@ -120,9 +152,18 @@ rest is human-made.
     desc: [
       The MAS was tasked with implementing a blockchain-based voting system. Using the
       `SKILL.md` file with an existing commercial chatbot, a comprehensive specification
-      was developed, also outlining various simplifications to the model so as to reduce
-      the scope to a manageable level that is also relatively easy to judge
+      was developed, also outlining various simplifications to the model in order to
+      reduce the project scope to a level that is relatively easy to judge by somebody who
+      is not too familiar with the concept. The voting system should enable the creation
+      of a vote, with each voter receiving a one-time access token to the platform. The
+      demonstration script for the product should showcase the mechanisms in place when
+      the system is tampered with, using the blockchain technology to prevent unauthorised
+      actions skewing the results of the vote.
 
+      The agent run exited with no errors, and rudimentary human review has deemed the
+      developed product a minimum viable product rather than a fully developed service,
+      though that is to be expected with the architectural complexity and intricate
+      processes required by a blockchain-based application.
     ],
   ),
   (
@@ -130,7 +171,18 @@ rest is human-made.
     folder: "2026-12-02T18:31:28_c341af00",
     label: "FinSim V3",
     desc: [
-      failed again...
+      This run was another attempt at the FinSim education platform, with the same
+      approach as defined in @finsim-lowspec, this time including the new changes made to
+      the context management system and environment tooling. Nevertheless, the agent run
+      exited with an error due to the context exceeding the model's supported context
+      length (the same error as described in @finsim-v2). While this may seem
+      counterintuitive given the compaction capabilities of the model, the incident stems
+      from the following behaviour: The model requested the loading of many long files in
+      a single turn, leading to the context overflowing before the compaction system could
+      trigger. Concretely, the context usage jumped from below 70% to over 150% without
+      the model capabilities being able to mitigate the issue. As the project was not in a
+      usable state when the orchestrating system exited, this run was not deemed a
+      success.
     ],
   ),
 )
@@ -853,7 +905,7 @@ rest is human-made.
         let denom = if total == 0 { 1 } else { total }
         (
           text(size: 7.5pt)[#item.label],
-          block(width: (total / maximum) * 100%, height: 8pt)[
+          block(width: (total / maximum) * 100%, height: 15pt)[
             #grid(
               columns: parts.map(p => (p / denom) * 100%),
               column-gutter: 0pt,
@@ -861,7 +913,7 @@ rest is human-made.
                 .enumerate()
                 .map(((i, p)) => box(
                   width: 100%,
-                  height: 8pt,
+                  height: 13pt,
                   fill: colors.at(i),
                 )),
             )
@@ -1124,15 +1176,16 @@ rest is human-made.
   let hgap = 0.8 // diamond -> right column
   let clr = rgb("#2f5d9e")
   let fill-term = rgb("#e8f0fb")
+  let question-fill = rgb("#fafbe8")
   let arrow = (end: "stealth", fill: clr)
 
   // ---------- content ----------
   let main = (
     (body: [External request to the team lead], term: true),
-    (body: [Team lead breaks down and\ analyses the task], term: false),
+    (body: [Team lead analyses and\ decomposes the task], term: false),
     (body: [Assignment of the implementation\ to a developer], term: false),
     (body: [Developer writes code], term: false),
-    (body: [Reviewer reviews the result], term: false),
+    (body: [Reviewer evaluates the result], term: false),
   )
   let right = (
     [Reviewer reports issues,\ bugs and edge cases],
@@ -1231,7 +1284,7 @@ rest is human-made.
     for (i, item) in main.enumerate() {
       draw-box(0, main-top.at(i), bw-main, h-main.at(i), align(center, item.body), terminal: item.term)
     }
-    draw-box(0, end-top, bw-main, h-end, end-body)
+    draw-box(0, end-top, bw-main, h-end, end-body, terminal: true)
 
     for (i, body) in right.enumerate() {
       draw-box(x-right, right-top.at(i), bw-right, h-right.at(i), align(center, body))
@@ -1243,7 +1296,7 @@ rest is human-made.
       (0, diamond-bottom),
       (-diamond-w / 2, diamond-center),
       close: true,
-      fill: fill-term,
+      fill: question-fill,
       stroke: clr + 0.7pt,
     )
     draw.content((0, diamond-center), question, anchor: "center", padding: 0pt)

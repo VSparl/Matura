@@ -1,7 +1,13 @@
 // -------------------------------------------------------------------
 // Imports & Setup
 // -------------------------------------------------------------------
-#import "../style.typ": template, time_context
+#import "../style.typ": template
+
+// Small subtitle showing when something was done
+#let time_context(body) = {
+  set text(font: "Arial", size: 10pt, fill: rgb("444444"))
+  body
+}
 
 #let todo(body) = {
   highlight(fill: yellow, [_TODO_: #body])
@@ -1061,6 +1067,20 @@ I also modify the venv that gets created inside the container to include the pat
 tests have shown the agents now have access to the expected toolset---that is to say, an
 unrestricted command line. Since they are designed to run in Docker containers, I deem
 that acceptable.
+
+= Paper Completion
+
+#time_context[03.12.2026]
+
+I'm now in the very final stages of writing the paper, and I have all the conclusions and
+data I need. The last thing to do is to gather more data so the results are more
+significant, for that I will need to find some more "toy projects" to implement.
+
+I will also let an AI proofread the entire paper, highlighting any typos or grammar
+mistakes. No passages are written by AI, I use it only to highlight errors as I don't have
+a spell-checking setup for writing in Typst (the language in which this journal and the
+paper are written). As per my _Projektvereinbarung_, this is the disclaimer of the extent
+of AI use in this project, but another one is also included directly in the paper itself.
 
 #pagebreak()
 #bibliography("bibliography.bib", style: "ieee")
