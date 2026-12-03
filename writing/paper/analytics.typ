@@ -34,18 +34,32 @@ rest is human-made.
       implementation of the findings provided by the research team, writing a Python Flash
       server to handle the API routes and caching. The development team also wrote the
       documentation necessary to install and set up the server, requiring nothing further
-      than simply following the instructions in teh `README.md`file to start a working
+      than simply following the instructions in the `README.md`file to start a working
       weather API aggregation server.
 
-      While the final product did reach a functional stage, the generation was interrupted
-      due to an exceeded turn budget before the CEO could mark the entire run as completed
-      (as indicated by the `max_events_reached` marker). The conservative limits stem from
-      the testing phase and reveal the need for more generous constraints when aiming for
-      long-horizon tasks. To better assess the process and performance of the AI teams in
-      this MAS, all further testing runs were performed with any generation limits
-      disabled. This was made possible due to the low cost of inference when using
-      efficient open-weight models.
+      #grid(
+        columns: (1fr, 1.4fr),
+        column-gutter: 1em,
+        [
+          While the final product did reach a functional stage, the generation was interrupted
+          due to an exceeded turn budget before the CEO could mark the entire run as completed
+          (as indicated by the `max_events_reached` marker). The conservative limits stem from
+          the testing phase and reveal the need for more generous constraints when aiming for
+          long-horizon tasks. To better assess the process and performance of the AI teams in
+          this MAS, all further testing runs were performed with any generation limits
+          disabled. This was made possible due to the low cost of inference when using
+          efficient open-weight models. @weather-page shows a front-end the agents were
+          tasked with implementing, which shows the capabilities of the API by exposing
+          inputs and parametres to the user in a web UI.
+        ],
 
+        [
+          #figure(
+            image("attachments/Weather.png"),
+            caption: [Rudimentary front-end for the weather API proxy server.],
+          )<weather-page>
+        ],
+      )
     ],
   ),
   (
@@ -72,6 +86,11 @@ rest is human-made.
       environment friction when attempting to test the software. As the poduct was fully
       usable as defined in the specification, this run was deemed a success by human
       review.
+
+      #figure(
+        image("attachments/FinSim.png"),
+        caption: [Page for the pillar 3a in the FinSim calculator.],
+      )
     ],
   ),
   (
@@ -142,7 +161,13 @@ rest is human-made.
       its defined goales and exited on its own accord. The resulting product worked with
       no errors, precisely following the provided targets for the product as defined on
       the specification. The service was also tested with several real users, who further
-      confirmed the features worked.
+      confirmed the features worked. @marroni-page shows the above-the-fold section of the
+      Marroni-Preisindex page.
+
+      #figure(
+        image("attachments/Marroni.svg"),
+        caption: [Landing page of the `Marroni-Preisindex` project],
+      )<marroni-page>
     ],
   ),
   (
@@ -161,9 +186,14 @@ rest is human-made.
       actions skewing the results of the vote.
 
       The agent run exited with no errors, and rudimentary human review has deemed the
-      developed product a minimum viable product rather than a fully developed service,
-      though that is to be expected with the architectural complexity and intricate
+      developed product a minimum viable product rather than a fully developed service.
+      However, that is to be expected with the architectural complexity and intricate
       processes required by a blockchain-based application.
+
+      #figure(
+        image("attachments/Aye.png"),
+        caption: [Screen shown to the user after having submitted their vote in `Aye`.],
+      )
     ],
   ),
   (

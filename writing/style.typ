@@ -43,7 +43,7 @@
 
 // Apply shared rules and render title page, TOC and document body
 #let template(
-  title: [When Bots Build the Product---Process and Performance of Agentic AI Teams],
+  title: [When Bots Build the Product: Process and Performance of Agentic AI Teams],
   label: text(fill: red, "MISSING LABEL"), // Expected not to be the same everywhere
   author: "Victor Spârleanu",
   date: datetime.today(),

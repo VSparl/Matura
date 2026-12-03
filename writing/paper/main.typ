@@ -239,9 +239,9 @@ inference backend. For that, the LiteLLM proxy server @LiteLLM offers over
 While this project aims to assign a a large degree of autonomy to AI agents, no parts of
 this paper were written by any form of AI. The source code of the project does include
 portions written by LLMs, though every occurence of AI-generated code is marked as such
-and properly reviewed---and if necessary adapted or re-written---by a human. The only
-files entirely written by AI are the project's unit tests, which have also been subjected
-to review and corrections by a human, such that no unchecked code is commited to the
+and properly reviewed---and if necessary adapted or re-written---by the author of this
+paper. The only files entirely written by AI are the project's unit tests, which have also
+been subjected to review and corrections, such that no unchecked code is commited to the
 project repository.
 
 // ==========================================================
@@ -320,12 +320,12 @@ speed as the model no longer fits into the graphics card's VRAM along with the s
 reserved for the context window.
 
 A possible solution to the context and model weights both consuming VRAM is the use of the
-MoE architecture, @Zhang_MoE which enables a large part of the model weights to be
-unloaded while maintining the total model size. For each token, only a sub-group of
-parametres---experts---are activated, significantly reducing the memory requirements of
-the hardware the inference runs on. This architecture has become widespread among many
-open-weight models and also constitutes the majority of LLMs used in this project, as
-described in @llms-used.
+Mixture-of-Experts (MoE) architecture, @Zhang_MoE which enables a large part of the model
+weights to be unloaded while maintining the total model size. For each token, only a
+sub-group of parametres---experts---are activated, significantly reducing the memory
+requirements of the hardware the inference runs on. This architecture has become
+widespread among many open-weight models and also constitutes the majority of LLMs used in
+this project, as described in @llms-used.
 
 == Frameworks Overview
 
@@ -358,7 +358,7 @@ environments, mainly due to privacy and storage capacity concerns.
 
 The "consultancy" is composed of three levels. The top level constitutes a single agent
 that functions akin to the CEO of the company and is the only node with which the user
-directly interacts. All other work is distributed internally by the CEO to second-level
+interacts directly. All other work is distributed internally by the CEO to second-level
 team leads, which are in turn responsible for assigning the actual tasks to their
 respective employees, the worker agents. An example structure is shown in @org-chart.
 
@@ -437,14 +437,14 @@ data.
 
 A vital set of tools each agent has access to is the communication and task handoff system
 which allows the agents to coordinate with each other using a message format similar to
-E-Mails, in which a recipient is specified and subsequent replies are appended to the same
+email, in which a recipient is specified and subsequent replies are appended to the same
 thread. Each agent is provided with several tools making up the communication system:
 
 - `index_algonauts` displays an index of the company or team's member IDs along with a
   role description. It aids the agent in identifying possible recipients of a message as
   well as understanding the company or team structure.
 
-- `send_mail` sends an E-Mail-like message to the company member defined by their ID.
+- `send_mail` sends an email-like message to the company member defined by their ID.
 
 - `check_inbox` displays a list of the communication threads that the agent is part of,
   with a truncated view of the last message of each thread providing context on the
@@ -536,11 +536,12 @@ in which the tool returns a valid output are not intercepted by the escalation s
 outlined above, a separate wrapper keeps track of the agents' tool calls along with their
 arguments. Once the agent has called the same tool with identical arguments too many
 times, a retry prompt is returned, explaining that the agent should change the approach or
-call the tool with different arguments. This system not only aids in limiting the cost of
-multiple tool calls with the same result (both for the client application and for the
-inference provider), but also aims to keep the context window concise and avoid clutter
-which would needlessly trigger the context compaction mechanisms, risking expensive cache
-misses.
+call the tool with different arguments.
+
+This system aids in limiting the cost of multiple tool calls with the same result (both
+for the client application and for the inference provider). In addition to that, it also
+aims to keep the context window concise and avoid clutter which would needlessly trigger
+the context compaction mechanisms, risking expensive cache misses.
 
 == System Prompt Design
 
@@ -843,7 +844,7 @@ between input and output becomes especially apparent when considering these case
 #block(breakable: false)[
   @tool-use displays the collection of tools actually used by each agent. Here, the role
   descriptions can be cross-referenced with the behaviour exhibited in the real-world
-  environment. Shown are the ten most ferquently used tools, with the per-agent call
+  environment. Shown are the ten most frequently used tools, with the per-agent call
   counts displayed inside the cells. The shading employs a logarithmic scale, with the
   highest tool counts coloured in a darker shade. The rows are sorted by decreasing number
   of tasks completed by the agent.
@@ -984,7 +985,7 @@ efficiently utilised in the context of the assigned work.
 
 === System Design
 
-A central implication to the way the MAS works is that simply improving teh underlying
+A central implication to the way the MAS works is that simply improving the underlying
 model alone would not remove the observid bottlenecks. Queue wait, context re-reads and
 tool retries are results of the way in which the harness manages and supplies information.
 Concurrency or an asynchronous scheduler could reduce idle time, though this would require
@@ -1072,7 +1073,7 @@ The core finding of the project is that a multi-agent system exhibits organisati
 behaviour when work can be transferred without losing initial intent, when failures can be
 observed and recovered from, and when the mechanisms governing the agents' interactions
 are fully aligned with the model's capabilities and expectations. The present system
-establishes a foudnation for professional collaboration, with the next step being to
+establishes a foundation for professional collaboration, with the next step being to
 ensure that the coordination between the agents is as reliable as the individual
 capabilities they contribute.
 
@@ -1098,15 +1099,15 @@ have to compensate for opaque failures inside the MAS.
 
 In addition to goals affecting the internal structure of the existing system, several
 technical extensions could increase the versatility of the project. Firstly,
-Interoperability with external agents using the A2A protocol @Google_A2A could allow the
+interoperability with external agents using the A2A protocol @Google_A2A could allow the
 simulated firm to collaborate with specialised agents outside its own runtime and
-environment. @Duan_A2A Secondly, Letting the MAS run directly inside the staging
-environment of an existing product would allow reduce friction and time spent between
-planning, execution and real-world testing. Lastly, an agent dedicated to human
-interaction---separate from the CEO node in this project's setup---could delegate actions
-that should not be performed by autonomous agents to humans. Such actions could constitute
-provisioning credentials for external services, managing payments, or any other steps that
-require careful consideration and interaction with a sensitive system.
+environment. @Duan_A2A Secondly, letting the MAS run directly inside the staging
+environment of an existing product would allow for a reduction of both friction and time
+spent between planning, execution and real-world testing. Lastly, an agent dedicated to
+human interaction---separate from the CEO node as set up in this project---could delegate
+actions that should not be performed by autonomous agents to humans. Such actions could
+constitute provisioning credentials for external services, managing payments, or any other
+steps that require careful consideration and interaction with a sensitive system.
 
 #unless_full[  // Hide everything in here when building the paper only
   #pagebreak()
