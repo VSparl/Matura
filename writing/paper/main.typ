@@ -743,9 +743,6 @@ hint towards idle workers and under-utilisation of the company's resources.
   ],
 )<task-completion>
 
-#info-box("claims")[Check that the claims in the following paragraph are true before
-  submitting!]
-
 #{
   if pending-stats.final > 0 [
 
