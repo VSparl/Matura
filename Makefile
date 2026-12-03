@@ -1,4 +1,4 @@
-.PHONY: help test clean sandbox deps post build-x86 build-arm
+.PHONY: help test clean sandbox deps post build-x86 build-arm patch
 .DEFAULT_GOAL := help
 
 # How much space to leave for the commands in the help message
@@ -85,6 +85,6 @@ raspi-load: build-arm  ## Build the docker image and load it directly onto the R
 	@ssh raspi -t "docker load < algonaut-arm.tar.gz && rm algonaut-arm.tar.gz"
 	@rm ./algonaut-arm.tar.gz
 
-patch:  ## Apply coder shell allow/denylist capability patch
+patch:  ## Apply local dependency patches
 	@cp -f ./src/matura/patches/_capability.py "$$(python -c 'import pathlib, pydantic_ai_harness; print(pathlib.Path(pydantic_ai_harness.__file__).parent / "coder" / "_capability.py")')"
 	@cp -f ./src/matura/patches/ddgs.py  "$$(python -c 'import pathlib, ddgs; print(pathlib.Path(ddgs.__file__).parent / "ddgs.py")')"

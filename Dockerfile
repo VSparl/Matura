@@ -39,10 +39,9 @@ RUN uv sync --frozen --no-install-project --no-dev \
     && rm -rf /root/.cache/uv
 
 COPY src ./src
-# Apply the local pydantic-ai-harness coder capability patch to the installed
-# dependency
-RUN cp -f ./src/matura/patches/_capability.py \
-        "$(python -c 'import pathlib, pydantic_ai_harness; print(pathlib.Path(pydantic_ai_harness.__file__).parent / "coder" / "_capability.py")')"
+COPY Makefile ./
+# Apply local dependency patches from the single Makefile target.
+RUN make patch
 # Make source read-only to prevent accidental writes
 RUN chmod -R 555 /app/src
 
