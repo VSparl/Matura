@@ -87,5 +87,4 @@ raspi-load: build-arm  ## Build the docker image and load it directly onto the R
 
 patch:  ## Apply coder shell allow/denylist capability patch
 	@cp -f ./src/matura/patches/_capability.py "$$(python -c 'import pathlib, pydantic_ai_harness; print(pathlib.Path(pydantic_ai_harness.__file__).parent / "coder" / "_capability.py")')"
-# cp -f ./src/matura/patches/_capability.py \
-#         "$(python -c 'import pathlib, pydantic_ai_harness; print(pathlib.Path(pydantic_ai_harness.__file__).parent / "coder" / "_capability.py")')"
+	@cp -f ./src/matura/patches/ddgs.py  "$$(python -c 'import pathlib, ddgs; print(pathlib.Path(ddgs.__file__).parent / "ddgs.py")')"
