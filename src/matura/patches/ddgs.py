@@ -450,7 +450,8 @@ class DDGS:
             return results[:max_results] if max_results else results
 
         if "timed out" in f"{err}":
-            raise TimeoutException(err)
+            return [{"error": f"request timed out: {err}"}]
+            # raise TimeoutException(err)
         return []  # No results shouldn't raise an error
         # raise DDGSException(err or "No results found.")
 
