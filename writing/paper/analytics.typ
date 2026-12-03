@@ -6,7 +6,7 @@ The functions creatign the graphs were mostly written by AI and checked by a hum
 rest is human-made.
 */
 
-#import "@preview/cetz:0.5.3": canvas
+#import "@preview/cetz:0.5.3": canvas, draw
 
 // --------------
 // Data Selection
@@ -114,11 +114,23 @@ rest is human-made.
     ],
   ),
   (
-    key: "aye-v1",
-    folder: "2026-12-01T16:49:09_7a742c8d",
-    label: "Aye V1",
+    key: "aye",
+    folder: "2026-12-02T00:02:16_3b002b16",
+    label: "Aye",
     desc: [
-      Aye placeholder desc
+      The MAS was tasked with implementing a blockchain-based voting system. Using the
+      `SKILL.md` file with an existing commercial chatbot, a comprehensive specification
+      was developed, also outlining various simplifications to the model so as to reduce
+      the scope to a manageable level that is also relatively easy to judge
+
+    ],
+  ),
+  (
+    key: "finsim-v3",
+    folder: "2026-12-02T18:31:28_c341af00",
+    label: "FinSim V3",
+    desc: [
+      failed again...
     ],
   ),
 )
@@ -126,7 +138,7 @@ rest is human-made.
 // Abbreviations for tool names so they fit in graphs
 #let short-tool(tool) = {
   let names = (
-    "update_task_status": "upd. status",
+    "update_task_statuses": "upd. status",
     "environment_information": "env. info",
     "inventory_agent_context": "inv. context",
     "create_directory": "mkdir",
@@ -441,11 +453,11 @@ rest is human-made.
     column-gutter: 6pt,
     row-gutter: 3pt,
     ..items
-      .map(item => align(left)[#block[
+      .map(item => block[
         #box(width: 7pt, height: 7pt, radius: 50%, fill: item.color)
         #h(3pt)
         #text(size: 7.5pt)[#item.label]
-      ]])
+      ])
       .flatten(),
   )
 }
@@ -460,7 +472,7 @@ rest is human-made.
     [Tools (failed)],
     [Total tokens],
     [Wall time],
-    [Stop reason],
+    [Stop marker],
   )
   let rows = runs.map(run => {
     let run-summary = read-csv(run, "run_summary.csv").first()
@@ -479,8 +491,8 @@ rest is human-made.
     )
   })
   table(
-    columns: (1fr, 1fr, 1.35fr, 1fr, 1.25fr, 1.05fr, 1.05fr, 1.25fr),
-    inset: (x: 3pt, y: 2.8pt),
+    columns: (1.5fr, 0.4fr, 1.35fr, 1fr, 1.25fr, 1fr, 1fr, 1fr),
+    inset: (x: 3pt, y: 3.5pt),
     align: center,
     stroke: (x, y) => if y == 0 { (top: 0.7pt + black, bottom: 0.7pt + black) } else { (bottom: 0.25pt + luma(210)) },
     table.header(..header),
@@ -496,8 +508,8 @@ rest is human-made.
       rgb("#c9b79c")
     } else { neutral }
   }
-  let row-height = 0.54
-  let depth-step = 3.25
+  let row-height = 0.44
+  let depth-step = 6
   let height = tasks.len() * row-height + 0.9
   let tasks_pending = 0
   canvas({
@@ -512,7 +524,7 @@ rest is human-made.
     // depth guides
     for depth in range(0, 3) {
       let x = depth * depth-step + 0.8
-      draw.line((x, 0.1), (x, height - 0.4), stroke: luma(230) + 0.5pt)
+      draw.line((x, 0.1), (x, height - 0.4), stroke: luma(180) + 0.5pt)
       draw.content((x, height - 0.2), text(size: 6pt, fill: muted)[Layer #(depth + 1)], anchor: "south", padding: 0pt)
     }
     // edges
@@ -1102,3 +1114,352 @@ rest is human-made.
   )
 }
 
+// Delegation loop flowchart
+#let delegation-loop-flowchart() = context {
+  set text(font: "Arial", size: 9pt)
+
+  // ---------- constants (1 canvas unit = 1 cm) ----------
+  let pad = 0.22 // inner padding of every box
+  let gap = 1 // uniform gap between stacked boxes
+  let hgap = 0.8 // diamond -> right column
+  let clr = rgb("#2f5d9e")
+  let fill-term = rgb("#e8f0fb")
+  let arrow = (end: "stealth", fill: clr)
+
+  // ---------- content ----------
+  let main = (
+    (body: [External request to the team lead], term: true),
+    (body: [Team lead breaks down and\ analyses the task], term: false),
+    (body: [Assignment of the implementation\ to a developer], term: false),
+    (body: [Developer writes code], term: false),
+    (body: [Reviewer reviews the result], term: false),
+  )
+  let right = (
+    [Reviewer reports issues,\ bugs and edge cases],
+    [Developer fixes the issues],
+  )
+  let end-body = [Team lead summarises the result\ and passes it back to the requester]
+  let question = [Product OK?]
+
+  // ---------- measure first: no text can overflow ----------
+  let m-main = main.map(n => measure(n.body))
+  let m-right = right.map(b => measure(b))
+  let m-end = measure(end-body)
+  let m-q = measure(question)
+
+  let iw-main = calc.max(5.6, ..m-main.map(m => m.width / 1cm), m-end.width / 1cm) + 0.1
+  let iw-right = calc.max(3.6, ..m-right.map(m => m.width / 1cm)) + 0.1
+  let bw-main = iw-main
+  let bw-right = iw-right
+
+  let h-main = m-main.map(m => m.height / 1cm + 2 * pad)
+  let h-right = m-right.map(m => m.height / 1cm + 2 * pad)
+  let h-end = m-end.height / 1cm + 2 * pad
+
+  let diamond-w = calc.max(3.1, m-q.width / 1cm + 1.0)
+  let diamond-h = calc.max(1.1, m-q.height / 1cm + 0.55)
+
+  // ---------- vertical positions (the canvas y axis points up) ----------
+  let main-top = ()
+  let y = 0
+  for (i, _) in main.enumerate() {
+    main-top.push(y)
+    y -= h-main.at(i) + gap
+  }
+  let main-bottom = main-top.enumerate().map(((i, top)) => top - h-main.at(i))
+  let last-main = main.len() - 1
+  let reviewer-center = main-top.at(last-main) - h-main.at(last-main) / 2
+
+  let diamond-top = main-bottom.at(last-main) - gap
+  let diamond-center = diamond-top - diamond-h / 2
+  let diamond-bottom = diamond-top - diamond-h
+  let end-top = diamond-bottom - gap
+
+  // The right column is centred on the decision diamond.
+  let right-top = (
+    diamond-center + h-right.at(0) / 2,
+    diamond-center + h-right.at(0) / 2 - h-right.at(0) - gap,
+  )
+  let x-right = bw-main / 2 + hgap + bw-right / 2
+
+  let drawing = {
+    import draw: *
+
+    let connect(..points) = draw.line(..points, stroke: clr + 0.8pt, mark: arrow)
+    let draw-box(x, top, width, height, body, terminal: false) = {
+      draw.rect(
+        (x - width / 2, top),
+        (x + width / 2, top - height),
+        fill: if terminal { fill-term } else { white },
+        stroke: clr + 0.7pt,
+        radius: 0.12,
+      )
+      draw.content((x, top - height / 2), body, anchor: "center", padding: 0pt)
+    }
+
+    // ---------- connectors ----------
+    for i in range(0, main.len() - 1) {
+      connect((0, main-bottom.at(i)), (0, main-top.at(i + 1)))
+    }
+    connect((0, main-bottom.at(last-main)), (0, diamond-top))
+
+    // Decision: "yes" continues down to the hand-off.
+    connect((0, diamond-bottom), (0, end-top))
+
+    // Decision: "no" enters the review/fix loop on the right.
+    connect(
+      (diamond-w / 2, diamond-center),
+      (x-right - bw-right / 2, diamond-center),
+    )
+    connect(
+      (x-right, right-top.at(0) - h-right.at(0)),
+      (x-right, right-top.at(1)),
+    )
+
+    // The fix is returned to the reviewer. Route around the outside of the
+    // right column so this path does not cross the "no" branch.
+    let far-right = x-right + bw-right / 2 + 0.35
+    let right-bottom = right-top.at(1) - h-right.at(1)
+    connect(
+      (x-right + bw-right / 2, right-bottom + h-right.at(1) / 2),
+      (far-right, right-bottom + h-right.at(1) / 2),
+      (far-right, reviewer-center),
+      (bw-main / 2, reviewer-center),
+    )
+
+    // ---------- shapes and labels ----------
+    for (i, item) in main.enumerate() {
+      draw-box(0, main-top.at(i), bw-main, h-main.at(i), align(center, item.body), terminal: item.term)
+    }
+    draw-box(0, end-top, bw-main, h-end, end-body)
+
+    for (i, body) in right.enumerate() {
+      draw-box(x-right, right-top.at(i), bw-right, h-right.at(i), align(center, body))
+    }
+
+    draw.line(
+      (0, diamond-top),
+      (diamond-w / 2, diamond-center),
+      (0, diamond-bottom),
+      (-diamond-w / 2, diamond-center),
+      close: true,
+      fill: fill-term,
+      stroke: clr + 0.7pt,
+    )
+    draw.content((0, diamond-center), question, anchor: "center", padding: 0pt)
+
+    draw.content(
+      (0.16, (diamond-bottom + end-top) / 2),
+      [Yes],
+      anchor: "west",
+      padding: 0pt,
+    )
+    draw.content(
+      ((diamond-w / 2 + x-right - bw-right / 2) / 2, diamond-center + 0.1),
+      [No],
+      anchor: "south",
+      padding: 0pt,
+    )
+  }
+  canvas(drawing)
+}
+
+// Generate the organisational chart
+#let show-org-chart() = context {
+  set text(font: "Arial", size: 8.5pt)
+
+  // ---------- palette ----------
+  let blue = rgb("#2f5d9e")
+  let blue-fill = rgb("#e8f0fb")
+  let green = rgb("#2e7d4f")
+  let green-fill = rgb("#e9f4ee")
+  let red = rgb("#b0433c")
+  let red-fill = rgb("#fdecea")
+  let arrow-b = (end: "stealth", fill: blue)
+  let arrow-g = (end: "stealth", fill: green)
+  let arrow-r = (end: "stealth", fill: red)
+
+  // ---------- metrics ----------
+  let pad = 0.18
+  let box-h = measure([Ag]).height / 1cm + 2 * pad
+  let rad = 0.10
+
+  // ---------- content ----------
+  let user-body = [User]
+  let ceo-body = [CEO]
+  let manager-bodies = (
+    [Engineering Manager],
+    [QA Manager],
+    [Head of Market Research],
+  )
+  let worker-body = [Worker]
+  let tool-bodies = (
+    [File System Access],
+    [Testing Suite],
+    [Web Search],
+    [Code Execution],
+    [Tool Calls],
+  )
+
+  // ---------- measured widths ----------
+  let width-of(body, min-width: 0) = calc.max(measure(body).width / 1cm, min-width)
+  let user-w = width-of(user-body, min-width: 1.2)
+  let ceo-w = width-of(ceo-body, min-width: 1.2)
+  let manager-w = manager-bodies.map(body => width-of(body, min-width: 2.0))
+  let worker-w = width-of(worker-body, min-width: 1.9)
+
+  // ---------- geometry (1 canvas unit = 1 cm) ----------
+  let xm = (-4.8, 0, 4.8) // manager columns
+  let dx = 1.35 // worker offset from its manager
+  let yu = 0
+  let yc = -2.1
+  let bus1 = -3.35
+  let ym = -4.4
+  let bus2 = -5.3
+  let yw = -6.35
+  let tb-top = -7.55 // tool-suite container
+  let tb-bot = -9.55
+  let tb-hw = 7.55
+
+  let user-bottom = yu - box-h / 2
+  let ceo-top = yc + box-h / 2
+  let ceo-bottom = yc - box-h / 2
+  let manager-top = ym + box-h / 2
+  let manager-bottom = ym - box-h / 2
+  let worker-top = yw + box-h / 2
+  let worker-bottom = yw - box-h / 2
+
+  // Fit the five tool cards into the tool-suite container.
+  let tool-pad = 0.12
+  let tool-w = tool-bodies.map(body => measure(body).width / 1cm + 2 * tool-pad)
+  let tool-gap = 0.24
+  let tools-w = tool-w.fold(0.0, (a, b) => a + b) + tool-gap * (tool-bodies.len() - 1)
+  if tools-w > 2 * tb-hw - 0.5 {
+    tool-gap = 0.12
+    tools-w = tool-w.fold(0.0, (a, b) => a + b) + tool-gap * (tool-bodies.len() - 1)
+  }
+  let tool-y = tb-bot + 0.75
+  let tool-h = 0.72
+
+  // ---------- drawing ----------
+  let drawing = {
+    import draw: *
+
+    let node(x, y, w, body, fill, edge) = {
+      draw.rect(
+        (x - w / 2, y + box-h / 2),
+        (x + w / 2, y - box-h / 2),
+        radius: rad,
+        fill: fill,
+        stroke: 0.7pt + edge,
+      )
+      draw.content(
+        (x, y),
+        block(width: w * 1cm, height: box-h * 1cm, align(center + horizon, body)),
+        anchor: "center",
+        padding: 0pt,
+      )
+    }
+
+    let branch(points, mark) = draw.line(..points, stroke: mark.fill + 0.8pt, mark: mark)
+
+    // User -> CEO
+    draw.line((0, user-bottom), (0, ceo-top), stroke: blue + 0.9pt, mark: arrow-b)
+    draw.content(
+      (0.22, (user-bottom + ceo-top) / 2),
+      text(size: 7.5pt, fill: blue, [User Prompt]),
+      anchor: "west",
+      padding: 0pt,
+    )
+
+    // CEO -> managers: one shared bus, then individual drops.
+    draw.line((0, ceo-bottom), (0, bus1), stroke: green + 0.8pt)
+    for (i, x) in xm.enumerate() {
+      branch(((0, bus1), (x, bus1), (x, manager-top)), arrow-g)
+    }
+    draw.content(
+      (0.22, bus1 + 0.10),
+      text(size: 7.5pt, fill: green, [Task Assignments]),
+      anchor: "south-west",
+      padding: 0pt,
+    )
+
+    // Managers -> their worker agents.
+    for (i, x) in xm.enumerate() {
+      draw.line((x, manager-bottom), (x, bus2), stroke: green + 0.8pt)
+      for (j, off) in (-dx, dx).enumerate() {
+        branch(((x, bus2), (x + off, bus2), (x + off, worker-top)), arrow-g)
+      }
+    }
+
+    // Workers -> tool suite.  The red arrows make the tool relationship explicit;
+    // they are drawn before the container so the arrow heads sit on its edge.
+    for (i, x) in xm.enumerate() {
+      for (j, off) in (-dx, dx).enumerate() {
+        draw.line(
+          (x + off, worker-bottom),
+          (x + off, tb-top),
+          stroke: red + 0.8pt,
+          mark: arrow-r,
+        )
+      }
+    }
+    // Tool-suite container and cards.
+    draw.rect(
+      (-tb-hw, tb-top),
+      (tb-hw, tb-bot),
+      radius: 0.15,
+      fill: rgb("#fff8f7"),
+      stroke: red + 0.8pt,
+    )
+    draw.content(
+      (0, tb-top - 0.25),
+      text(size: 10pt, weight: "bold", fill: red, [Tool Suite]),
+      anchor: "north",
+      padding: 0pt,
+    )
+    draw.content(
+      (-tb-hw + 1.5, tb-top + 0.4),
+      text(size: 7.5pt, fill: red, [Tool Calls]),
+      anchor: "south-west",
+      padding: 0pt,
+    )
+
+    let tool-cursor = -tools-w / 2
+    for (i, body) in tool-bodies.enumerate() {
+      let tw = tool-w.at(i)
+      let tx = tool-cursor + tw / 2
+      draw.rect(
+        (tx - tw / 2, tool-y + tool-h / 2),
+        (tx + tw / 2, tool-y - tool-h / 2),
+        radius: 0.08,
+        fill: red-fill,
+        stroke: red + 0.55pt,
+      )
+      draw.content(
+        (tx, tool-y),
+        text(size: 7pt, fill: red, body),
+        anchor: "center",
+        padding: 0pt,
+      )
+      tool-cursor += tw + tool-gap
+    }
+
+    // ---------- agent hierarchy ----------
+    node(0, yu, user-w, user-body, blue-fill, blue)
+    node(0, yc, ceo-w, ceo-body, blue-fill, blue)
+    for (i, body) in manager-bodies.enumerate() {
+      node(xm.at(i), ym, manager-w.at(i), body, green-fill, green)
+    }
+    for (i, x) in xm.enumerate() {
+      for (j, off) in (-dx, dx).enumerate() {
+        node(x + off, yw, worker-w, worker-body, green-fill, green)
+      }
+    }
+
+    // Keep the block's value an array of draw commands (CeTZ canvas bodies must
+    // be arrays, not content joined together by a trailing content-valued loop).
+    ()
+  }
+  canvas(drawing)
+}
