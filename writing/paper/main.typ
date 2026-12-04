@@ -28,7 +28,7 @@
 
 #show: template.with(
   label: "Matura Paper",
-  first_header_page: (if paper_only { 2 } else { 5 }), // Don't show header/footer on abstract page
+  first_header_page: (if paper_only { 2 } else { 4 }), // Don't show header/footer on abstract page
   ..redact,
   ..skip_preamble,
 )
@@ -99,7 +99,7 @@
     a business team operating across different types of tasks---a "synthetic
     consultancy"---in order to plan, design and develop a digital product. An
     orchestration platform, titled _Algonaut_, is designed and implemented on top of the
-    Pydantic AI python framework and a LiteLLM proxy server. The system is comprised of a
+    Pydantic AI Python framework and a LiteLLM proxy server. The system is comprised of a
     hierarchical company with a CEO node, department managers as well as specialised
     worker agents and routes all API requests through a single OpenAI-compatible endpoint
     to keep inference providers interchangeable. The paper describes the system
@@ -135,7 +135,7 @@ of these modern tools @McKinsey_AI2026 @Gartner_Agentic. One of the primary adva
 provided by AI agents lies in the significant speed increase when generating source code @Duan_Productivity.
 While LLMs have largely exhausted the aspect of writing boilerplate
 code #footnote[Sections of code that are repeated in multiple places with little or no
-  alteration], their problem-solving abilities are still rapidly advancing with new releases
+  alteration.], their problem-solving abilities are still rapidly advancing with new releases
 of the language models, as recorded by benchmarks such as SWE-bench @SWE-bench, depicted
 in @swe-bench-graph.
 
@@ -218,7 +218,7 @@ concurrent requests are supported. Moreover, most consumer-grade local infrastru
 unable to provide the computational resources needed to handle multiple LLM instances
 concurrently.
 
-== Local LLMs
+== Support for Local LLMs
 
 This project is designed to support a fully local, offline setup using a self-hosted
 LiteLLM Proxy router as well as AI inference running on local infrastructure. While the
@@ -238,7 +238,7 @@ inference backend. For that, the LiteLLM proxy server @LiteLLM offers over
 While this project aims to assign a large degree of autonomy to AI agents, no parts of
 this paper were written by any form of AI. The source code of the project does include
 portions written by LLMs, though every occurrence of AI-generated code is marked as such
-and properly reviewed---and if necessary adapted or re-written---by the author of this
+and properly reviewed---and if necessary adapted or rewritten---by the author of this
 paper. The only files entirely written by AI are the project's unit tests, which have also
 been subjected to review and corrections, such that no unchecked code is committed to the
 project repository.
@@ -326,7 +326,7 @@ requirements of the hardware the inference runs on. This architecture has become
 widespread among many open-weight models and also constitutes the majority of LLMs used in
 this project, as described in @llms-used.
 
-== Frameworks Overview
+== Overview of Frameworks
 
 The backbone of this project is built upon two frameworks: Pydantic AI @PydanticAI is used
 to define agents, supply them with tools and manage output validation. Its use of Python's
@@ -388,7 +388,7 @@ assigned to the lead node is handled inside the development team.
 
 #figure(
   delegation-loop-flowchart(),
-  caption: [Example workflow for a request inside of the development team.],
+  caption: [Example workflow for a request inside  the development team.],
 )<dev-workflow>
 
 == API Pipeline Design
@@ -401,9 +401,9 @@ server also works towards keeping the source code of the application more easily
 maintainable, as requests to any model go to the same OpenAI-compatible endpoint,
 requiring only one outgoing connection.
 
-For this project, the LiteLLM proxy server was deployed as a two Docker containers---one
-for the PostgreSQL database, one for the server itself---on a Raspberry Pi 5 8GB. The
-observed combined resource usage of the containers remained relatively low, peaking at
+For this project, the LiteLLM proxy server was deployed as two Docker containers---one for
+the PostgreSQL database, one for the server itself---on a Raspberry Pi 5 8GB. The observed
+combined resource usage of the containers remained relatively low, peaking at
 #sym.tilde;9% CPU usage and #sym.tilde;700 MB RAM consumption during active load,
 indicating no hardware-bound bottlenecks.
 
@@ -418,12 +418,13 @@ increases the reliability of the model fallback mechanism employed by the client
 application, as different models within the same escalation chain (detailed in
 @llm-errors) may be provided by different services.
 
-Inside the client application, state management is handled by the `Algonaut` class. Each
-agent holds a short-term working memory in the form of its context window. Each agent is
-also equipped with tools for managing the loading and unloading of specific conversation
-threads from context, allowing for context management by the agent itself. Furthermore,
-the task system dynamically builds the context required for executing a certain task,
-mitigating the risk of overfilling the LLM's context window too quickly.
+Inside the client application, state management is handled by the `Algonaut` class (see
+@name-origin for the etymology). Each agent holds a short-term working memory in the form
+of its context window. Each agent is also equipped with tools for managing the loading and
+unloading of specific conversation threads from context, allowing for context management
+by the agent itself. Furthermore, the task system dynamically builds the context required
+for executing a certain task, mitigating the risk of overfilling the LLM's context window
+too quickly.
 
 == Communication System<comm-sys>
 
@@ -657,7 +658,7 @@ when the orchestrator loops exited. This can be caused by the MAS reaching the
 the work to be completed#footnote[The `queue_empty` marker would indicate that the loop
   has finished because all tasks have been completed.]. Another possibility is the `error`
 marker, which indicates that the agents encountered an error they could not autonomously
-recover from. However, the clean termination of a run doesn't strictly require all tasks
+recover from. However, the clean termination of a run does not strictly require all tasks
 to be completed. In several runs, agents deliberately left tasks incomplete because the
 requirements were updated, new information surfaced, or the team lead introduced a
 different approach to solving the problem.
@@ -796,6 +797,7 @@ a reviewer needs to wait for the coder to write the file to review first---most 
 could theoretically be parallelised. However, the longer wall-clock execution time that
 comes with a sequential queue is a result of the scope limitations defined in @scope.
 
+#pagebreak()
 == Context Growth and Token Efficiency
 
 #block(breakable: false)[
@@ -984,7 +986,7 @@ assigned work.
 
 === System Design
 
-A central implication to the way the MAS works is that simply improving the underlying
+A central implication for the way the MAS works is that simply improving the underlying
 model alone would not remove the observed bottlenecks. Queue wait, context re-reads and
 tool retries are results of the way in which the harness manages and supplies information.
 Concurrency or an asynchronous scheduler could reduce idle time, though this would require
@@ -1038,7 +1040,7 @@ the components connecting the steps. The agents must still depend on guardrails,
 escalation policies and orchestration budgets to keep execution within usable bounds, and
 a prematurely terminated run can cut off work before it is finished. Therefore, the agents
 do exhibit procedural autonomy within a departmental hierarchy, while the organisation as
-a whole remains dependent on human-defined goals, oversight and judegment.
+a whole remains dependent on human-defined goals, oversight and judgement.
 
 The second research question points to a comparable conclusion from a different
 perspective. The identified bottlenecks do not appear as independent shortcomings but as
@@ -1075,11 +1077,11 @@ establishes a foundation for professional collaboration, with the next step bein
 ensure that the coordination between the agents is as reliable as the individual
 capabilities they contribute.
 
-== Future Outlook
+== Future Work
 
-With regard to the further development of this project, the most promising direction is
-not the further addition of roles, but rather the improvement of the agents' integration
-with their environment. Most importantly, the interfaces for retrieving, summarising and
+With regard to the future development of this project, the most promising direction is not
+the further addition of roles, but rather the improvement of the agents' integration with
+their environment. Most importantly, the interfaces for retrieving, summarising and
 discarding history according to the task at hand would profit from more concrete
 definitions and rules. This would aid in treating context more like a managed resource
 rather than a growing transcript. Documenting tools in a more detailed manner and
@@ -1118,8 +1120,10 @@ steps that require careful consideration and interaction with a sensitive system
   = Run Descriptions<run-desc>
 
   As the paper only addresses the runs supplying the analytics data using their labels as
-  defined in @run-overview, a more detailed description aids in better understanding what
-  the MAS achieved or what limits were hit.
+  defined in @run-overview, a more detailed description helps to understand what the MAS
+  achieved and what limits were encountered. Furthermore, explanations of the goals and
+  processes for all runs are provided here, along with visual representations of the
+  resulting products for selected artifacts.
 
   #for run in runs {
     [
@@ -1130,10 +1134,25 @@ steps that require careful consideration and interaction with a sensitive system
   }
 
   #pagebreak()
+  = Etymology of the Name _Algonaut_<name-origin>
+
+  The designation _Algonaut_ was selected as the name of this project's core component to
+  create a conceptual bridge between the ancient Greek tale of Jason and modern computer
+  science. The name is a portmanteau of _Argonaut_---derived from the heroes accompanying
+  the protagonist on his quest in search of the Golden Fleece---and _Algorithm_, the
+  fundamental paradigm defining most contemporary computing. The name serves as a metaphor
+  for the project's structure: As Jason relied on the diverse skills and collective
+  efforts of the Argonauts to achieve a goal whose completion would otherwise have been
+  unattainable, the simulated firm in this project relies on a multi-agent system and the
+  specialised skill sets that each agent contributes. Because the complexity of the
+  assigned tasks frequently exceeds the capabilities of any single agentic LLM, the system
+  is designed so that no individual agent needs to fulfil the project requirements in
+  isolation.
+
   = LLMs Used in the MAS
 
-  @llms-used provides an overview of which Large Language Models were used with this
-  project. Ollama Cloud was used as the inference provider in each case.
+  @llms-used provides an overview of which Large Language Models were used to power the
+  agents in this project. Ollama Cloud was used as the inference provider in each case.
 
   #figure(
     table(

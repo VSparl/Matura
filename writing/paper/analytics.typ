@@ -33,12 +33,12 @@ rest is human-made.
       power the proxy server. Then, the development team was invoked for the
       implementation of the findings provided by the research team, writing a Python Flask
       server to handle the API routes and caching. The development team also wrote the
-      documentation necessary to install and set up the server, requiring nothing further
+      documentation necessary to install and set up the server, requiring nothing more
       than simply following the instructions in the `README.md`file to start a working
       weather API aggregation server.
 
       #grid(
-        columns: (1fr, 1.4fr),
+        columns: (1fr, 1.2fr),
         column-gutter: 1em,
         [
           While the final product did reach a functional stage, the generation was
@@ -50,7 +50,7 @@ rest is human-made.
           with any generation limits disabled. This was made possible due to the low cost
           of inference when using efficient open-weight models. @weather-page shows a
           front-end the agents were tasked with implementing, which shows the capabilities
-          of the API by exposing inputs and parametres to the user in a web UI.
+          of the API by exposing inputs and parameters to the user in a web UI.
         ],
 
         [
@@ -179,14 +179,14 @@ rest is human-made.
       `SKILL.md` file with an existing commercial chatbot, a comprehensive specification
       was developed, also outlining various simplifications to the model in order to
       reduce the project scope to a level that is relatively easy to judge by somebody who
-      is not too familiar with the concept. The voting system should enable the creation
-      of a vote, with each voter receiving a one-time access token to the platform. The
+      is unfamiliar with the concept. The voting system should enable the creation of a
+      vote, with each voter receiving a one-time access token to the platform. The
       demonstration script for the product should showcase the mechanisms in place when
       the system is tampered with, using the blockchain technology to prevent unauthorised
       actions skewing the results of the vote.
 
       The agent run exited with no errors, and rudimentary human review deemed the
-      developed product a minimum viable product rather than a fully developed service.
+      developed artifact a minimum viable product rather than a fully developed service.
       However, that is to be expected with the architectural complexity and intricate
       processes required by a blockchain-based application.
 
