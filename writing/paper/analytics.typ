@@ -26,12 +26,12 @@ rest is human-made.
       The MAS was tasked with implementing a weather data API that aggregates results from
       various providers, consolidating them in a single, unified API containing all
       information gathered. A 15-minute caching window was requested to avoid re-querying
-      third-party severs redundantly. The task delegation system worked well, decomposing
+      third-party servers redundantly. The task delegation system worked well, decomposing
       the tasks into research-heavy aspects first. The research team investigated API
       schemas and pricing models of existing weather data providers, writing a
       documentation sheet along with recommendations for which services could be used to
       power the proxy server. Then, the development team was invoked for the
-      implementation of the findings provided by the research team, writing a Python Flash
+      implementation of the findings provided by the research team, writing a Python Flask
       server to handle the API routes and caching. The development team also wrote the
       documentation necessary to install and set up the server, requiring nothing further
       than simply following the instructions in the `README.md`file to start a working
@@ -41,16 +41,16 @@ rest is human-made.
         columns: (1fr, 1.4fr),
         column-gutter: 1em,
         [
-          While the final product did reach a functional stage, the generation was interrupted
-          due to an exceeded turn budget before the CEO could mark the entire run as completed
-          (as indicated by the `max_events_reached` marker). The conservative limits stem from
-          the testing phase and reveal the need for more generous constraints when aiming for
-          long-horizon tasks. To better assess the process and performance of the AI teams in
-          this MAS, all further testing runs were performed with any generation limits
-          disabled. This was made possible due to the low cost of inference when using
-          efficient open-weight models. @weather-page shows a front-end the agents were
-          tasked with implementing, which shows the capabilities of the API by exposing
-          inputs and parametres to the user in a web UI.
+          While the final product did reach a functional stage, the generation was
+          interrupted due to an exceeded turn budget before the CEO could mark the entire
+          run as completed (as indicated by the `max_events` marker). The conservative
+          limits stem from the testing phase and reveal the need for more generous
+          constraints when aiming for long-horizon tasks. To better assess the process and
+          performance of the AI teams in this MAS, all further testing runs were performed
+          with any generation limits disabled. This was made possible due to the low cost
+          of inference when using efficient open-weight models. @weather-page shows a
+          front-end the agents were tasked with implementing, which shows the capabilities
+          of the API by exposing inputs and parametres to the user in a web UI.
         ],
 
         [
@@ -72,7 +72,7 @@ rest is human-made.
       health insurance and 3 pillar system. The agents were provided with externally
       researched numerical values and tasked with the explicit simplification of several
       topics. The targeted product was a web server which displays the website, with
-      calculations happening either on-device (if accessed over the web UI) or on the
+      calculations happening either on-device (if accessed via the web UI) or on the
       server (if accessed via API), with zero data retention for privacy reasons. All
       terms, calculations and concepts should be explained in a glossary so the user can
       easily understand the mechanics behind the values.
@@ -83,13 +83,13 @@ rest is human-made.
       triggering several model escalations (see @llm-errors) and finally resulting in the
       error being surfaced. Nevertheless, the incident took place in the final testing
       phases, so the finished product was already built and the agents failed due to
-      environment friction when attempting to test the software. As the poduct was fully
+      environment friction when attempting to test the software. As the product was fully
       usable as defined in the specification, this run was deemed a success by human
       review.
 
       #figure(
         image("attachments/FinSim.png"),
-        caption: [Page for the pillar 3a in the FinSim calculator.],
+        caption: [Page for Pillar 3a in the FinSim calculator.],
       )
     ],
   ),
@@ -99,7 +99,7 @@ rest is human-made.
     label: "FinSim V2",
     desc: [
       Due to the generally good performance of the MAS in `FinSim V1` and the termination
-      error stemming soley from environment friction, a second version was run with the
+      error stemming solely from environment friction, a second version was run with the
       same prompt and information, this time in a more permissive environment where the
       agents could install additional tools and were better informed as to their abilities
       and rights within the harness and orchestration system.
@@ -114,7 +114,7 @@ rest is human-made.
       coding agents. Due to management agents presumably not needing to load too many
       files, a cleaner tool selection was chosen at the cost of having a larger context
       with each turn. The agent run was cut short before the product could be finalised,
-      resulting in a codebase that could not yet be used, yielding the "unsuccesful" label
+      resulting in a codebase that could not yet be used, yielding the "unsuccessful" label
       through human review.
     ],
   ),
@@ -126,17 +126,17 @@ rest is human-made.
       To better showcase the data aggregation and processing capabilities of the research
       team, this run provided the agents with a much more goal-oriented specification of
       the targeted final product. While the first two specs had confirmed values baked
-      into the brief, this run focused soley on the output, leaving the agents to
+      into the brief, this run focused solely on the output, leaving the agents to
       research, pre-plan and implement the entire product, aiming to arrive at a final
       product as close as possible to the target specified in the briefing document.
 
       The reason this run exited with an error was an LLM hallucination by the
-      `mimo-v-2.6-pro` Model, @Xiaomi_mimo leading the model to emit over 1800 tool calls
+      `mimo-v-2.6-pro` model, @Xiaomi_mimo leading the model to emit over 1800 tool calls
       reading various files in the repository, with each file being read multiple times by
       different processes (distributed among the `read_file` tool and the `run_command`
-      tool using either `grep` or `cat`). This lead to an `OS Error 4` on the host system
+      tool using either `grep` or `cat`). This led to an `OS Error 4` on the host system
       because too many files were open (the default limit on Linux systems is 1024 files
-      per process), causing the python process to raise an error outside of the
+      per process), causing the Python process to raise an error outside of the
       orchestrating loop, where the system could not re-prompt the LLM to change its
       course. The error surfaced before the repository could reach a usable state, so the
       run was marked as unsuccessful by human review.
@@ -147,26 +147,26 @@ rest is human-made.
     folder: "2026-11-30T20:08:44_8e70cf07",
     label: "Marroni-Preisindex",
     desc: [
-      In accordance with the winter months, the MAS was tasked with creating a
-      crowd-sourced price aggregation site for roasted chestnuts sold throughout
-      Switzerland. Users can upload the price, quantity and location of where they last
-      bought "Heissi Marroni", and the site ranks the locations by price. The user's
-      location can be set automatically based on the device's location, and the search
-      feature supports distance-based filtering for locations near the user.
+      In keeping with the winter months, the MAS was tasked with creating a crowd-sourced
+      price aggregation site for roasted chestnuts sold throughout Switzerland. Users can
+      upload the price, quantity and location where they last bought "Heissi Marroni", and
+      the site ranks the locations by price. The user's location can be set automatically
+      based on the device's location, and the search feature supports distance-based
+      filtering for locations near the user.
 
       For this run, all agents were equipped with the automatic context management system,
       which allowed them to work for over two hours without encountering any errors. The
       orchestration system ended the run because no more tasks were left in the queue and
-      the CEO didn't dispatch any new tasks. Therefore, the simulated consultancy reached
-      its defined goales and exited on its own accord. The resulting product worked with
-      no errors, precisely following the provided targets for the product as defined on
-      the specification. The service was also tested with several real users, who further
+      the CEO did not dispatch any new tasks. Therefore, the simulated consultancy reached
+      its defined goals and exited of its own accord. The resulting product worked with no
+      errors, precisely following the provided targets for the product as defined in the
+      specification. The service was also tested with several real users, who further
       confirmed the features worked. @marroni-page shows the above-the-fold section of the
       Marroni-Preisindex page.
 
       #figure(
         image("attachments/Marroni.svg"),
-        caption: [Landing page of the `Marroni-Preisindex` project],
+        caption: [Landing page of the `Marroni-Preisindex` project.],
       )<marroni-page>
     ],
   ),
@@ -185,7 +185,7 @@ rest is human-made.
       the system is tampered with, using the blockchain technology to prevent unauthorised
       actions skewing the results of the vote.
 
-      The agent run exited with no errors, and rudimentary human review has deemed the
+      The agent run exited with no errors, and rudimentary human review deemed the
       developed product a minimum viable product rather than a fully developed service.
       However, that is to be expected with the architectural complexity and intricate
       processes required by a blockchain-based application.
@@ -648,7 +648,7 @@ rest is human-made.
       (label: "ceo", color: rgb("#c9b79c")),
       (label: "development team", color: rgb("#7fb3d5")),
       (label: "research team", color: rgb("#82c9a4")),
-      (label: "incompleted task", color: warn),
+      (label: "incomplete task", color: warn),
     ),
     columns: 4,
   )

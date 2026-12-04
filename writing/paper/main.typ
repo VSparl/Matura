@@ -141,14 +141,15 @@ in @swe-bench-graph.
 
 #figure(
   image("attachments/SWE-bench.png"),
-  caption: [SWE-bench success by release date for recently released LLMs @SWE-bench_Leaderboard],
+  caption: [SWE-bench success by release date for recently released LLMs.
+    @SWE-bench_Leaderboard],
 )<swe-bench-graph>
 
 This direction of development facilitates a shift from traditional generative chat
 assistants towards dynamic agentic workflows targeting a specific goal. As such, what used
 to be the generation of a single output stream in response to a single prompt is
-increasingly becoming a sequence of steps: iterative reasoninig about a task, tool calls,
-obervation of the results and the repetition of this workflow until the goal or a
+increasingly becoming a sequence of steps: iterative reasoning about a task, tool calls,
+observation of the results and the repetition of this workflow until the goal or a
 conclusion has been reached.
 
 Accordingly, this project aims to further explore the capabilities of agentic AI systems
@@ -202,13 +203,12 @@ does it fall within the scope of this project#footnote[The project repository in
 
 Furthermore, the interaction with and between the models is restricted to text-based
 communication, in spite of the support for multimodality that some LLMs provide. As the
-focus lays on the structure and processes inside the multi-agent system, there is no user
+focus lies on the structure and processes inside the multi-agent system, there is no user
 interaction beyond the first prompt. The user is expected to provide a comprehensive
 specification document on which the simulated consultancy can base its plans. The
 repository includes an agent skill#footnote[A file that explains to an LLM how it should
-  approach a certain task. By convention, it is titled `SKILL.md`.] included in the
-repository to help the user prompt an chatbot of their choice and design the full product
-specification.
+  approach a certain task. By convention, it is titled `SKILL.md`.] to help the user prompt
+a chatbot of their choice and design the full product specification.
 
 Lastly, a defining property of the system is the synchronous nature of API requests. While
 it may seem intuitive for AI agents to work on individual tasks at the same time, adding
@@ -236,12 +236,12 @@ inference backend. For that, the LiteLLM proxy server @LiteLLM offers over
 
 == Use of AI in this Project
 
-While this project aims to assign a a large degree of autonomy to AI agents, no parts of
+While this project aims to assign a large degree of autonomy to AI agents, no parts of
 this paper were written by any form of AI. The source code of the project does include
-portions written by LLMs, though every occurence of AI-generated code is marked as such
+portions written by LLMs, though every occurrence of AI-generated code is marked as such
 and properly reviewed---and if necessary adapted or re-written---by the author of this
 paper. The only files entirely written by AI are the project's unit tests, which have also
-been subjected to review and corrections, such that no unchecked code is commited to the
+been subjected to review and corrections, such that no unchecked code is committed to the
 project repository.
 
 // ==========================================================
@@ -300,7 +300,7 @@ solving than a single agent could achieve. @Krishnan_AgentEvolution
 
 == Context Windows
 
-While the number of parametres that an LLM employs has long been an industry standard
+While the number of parameters that an LLM employs has long been an industry standard
 measure for model size and performance, @IBM_ContextWindow the metric that most frequently
 limits the real-world applications of agentic systems is the context window.
 @Paulsen_ContextWindow It is the LLM's "working memory", with the context length limiting
@@ -313,7 +313,7 @@ interactions or even the outright truncation of potentially relevant messages.
 
 The issue posed by context length limits becomes even more apparent when deploying LLMs
 locally on consumer-grade hardware: The usual trade-off is between model size
-(parametres), context length (tokens) and generation speed (tokens per second). In order
+(parameters), context length (tokens) and generation speed (tokens per second). In order
 to achieve a context length that yields good results when the LLM is used as an agent, one
 must often fall back to smaller models or incur a significant degradation of generation
 speed as the model no longer fits into the graphics card's VRAM along with the space
@@ -321,8 +321,8 @@ reserved for the context window.
 
 A possible solution to the context and model weights both consuming VRAM is the use of the
 Mixture-of-Experts (MoE) architecture, @Zhang_MoE which enables a large part of the model
-weights to be unloaded while maintining the total model size. For each token, only a
-sub-group of parametres---experts---are activated, significantly reducing the memory
+weights to be unloaded while maintaining the total model size. For each token, only a
+sub-group of parameters---experts---are activated, significantly reducing the memory
 requirements of the hardware the inference runs on. This architecture has become
 widespread among many open-weight models and also constitutes the majority of LLMs used in
 this project, as described in @llms-used.
@@ -347,7 +347,7 @@ that nothing changes in the program code or configuration if the LLMs run locall
 via an Ollama @Ollama server---or on a cloud provider plan. Moreover, the proxy server
 provides powerful features for API key provisioning, various tracking mechanisms as well
 as intelligent model routing. For development purposes, the tracking of full model and
-tool call otuput can be enabled, though that is highly discouraged in production
+tool call output can be enabled, though that is highly discouraged in production
 environments, mainly due to privacy and storage capacity concerns.
 
 // ==========================================================
@@ -359,8 +359,8 @@ environments, mainly due to privacy and storage capacity concerns.
 The "consultancy" is composed of three levels. The top level constitutes a single agent
 that functions akin to the CEO of the company and is the only node with which the user
 interacts directly. All other work is distributed internally by the CEO to second-level
-team leads, which are in turn responsible for assigning the actual tasks to their
-respective employees, the worker agents. An example structure is shown in @org-chart.
+team leads, who are in turn responsible for assigning the actual tasks to their respective
+employees, the worker agents. An example structure is shown in @org-chart.
 
 #figure(
   show-org-chart(),
@@ -374,7 +374,7 @@ market research.
 
 While the system is designed in a modular way that allows for virtually any tree structure
 below the CEO node, this project consistently used two teams throughout the testing
-phases. Firstly, the *development* team, comprised of the team lead and three worker
+phases. Firstly, the *development* team, which consists of the team lead and three worker
 agents---coder, reviewer and designer. The second team below the CEO node is the
 *research* team, containing a team lead agent as well as a researcher and an analyst. This
 structure allows for a separation of concerns between gathering information and
@@ -384,7 +384,7 @@ a coordinating instance between the artifacts produced within their teams.
 In the teams themselves, the lead agent is responsible for managing and distributing work.
 Nevertheless, the worker agents can communicate with each other directly in order to avoid
 the unnecessary overhead of having to go through the team lead for each message exchange.
-@dev-workflow models a conceputal workflow inside the development team, showing how a task
+@dev-workflow models a conceptual workflow inside the development team, showing how a task
 assigned to the lead node is handled inside the development team.
 
 #figure(
@@ -402,18 +402,18 @@ server also works towards keeping the source code of the application more easily
 maintainable, as requests to any model go to the same OpenAI-compatible endpoint,
 requiring only one outgoing connection.
 
-For this project, the LiteLLM proxy server was deployed as a two docker containers---one
+For this project, the LiteLLM proxy server was deployed as a two Docker containers---one
 for the PostgreSQL database, one for the server itself---on a Raspberry Pi 5 8GB. The
 observed combined resource usage of the containers remained relatively low, peaking at
 #sym.tilde;9% CPU usage and #sym.tilde;700 MB RAM consumption during active load,
-indicating no harware-bound bottlenecks.
+indicating no hardware-bound bottlenecks.
 
 Depending on the configuration, users can provision API keys for the client application
 via the LiteLLM web UI and link the inference provider accounts they have credentials for,
 after which the application can query the available models. However, this project uses a
 file-based approach for the configuration rather than the web UI in order to improve the
 reproducibility of the setup. The default configuration file (included in the project
-repository) also enables the `drop_params` flag, which causes parametres unsupported by a
+repository) also enables the `drop_params` flag, which causes parameters unsupported by a
 given inference provider to be simply dropped rather than causing an HTTP error. This
 increases the reliability of the model fallback mechanism employed by the client
 application, as different models within the same escalation chain (detailed in
@@ -482,10 +482,10 @@ context usage drops below a predefined threshold#footnote[For this project, a co
 
 == Task Handoff Protocol
 
-While the communication system allows for the agents to autonomously exchange, load and
-unload information, the concrete tasks that each agent is assigned are controlled by a
-deterministic state management system. As such, succesful execution does not rely soley on
-agents remembering their tasks, but rather keeps track of descriptions and the state of
+While the communication system allows agents to autonomously exchange, load and unload
+information, the concrete tasks that each agent is assigned are controlled by a
+deterministic state management system. As such, successful execution does not rely solely
+on agents remembering their tasks, but rather keeps track of descriptions and the state of
 completion that the agents set for their tasks. The system of delegation and completion is
 made interactive by two tools that each agent has access to:
 
@@ -510,7 +510,7 @@ formulate a response to the user's query, constituting a full completed run.
 
 == Retries and Limits<llm-errors>
 
-Large language models exhibit an inherent variance in the reliability of tool-calling
+Large language models exhibit an inherent variance in the reliability of tool calling
 performance, resulting in occasional malformed tool calls which the system cannot
 interpret. While the Pydantic AI library provides a built-in utility for prompting the
 model to retry, this project extends that functionality to an escalation system in which
@@ -519,7 +519,7 @@ trading cost for accuracy.
 
 Concretely, such an "escalation ladder" may use a small, low-cost model by default---such
 as a locally served Gemma 4 26B MoE #footnote[MoE: Mixture-of-Experts; architecture which
-  allows only a subset of parametres to be activated per token @Zhang_MoE]. @Google_Gemma4
+  allows only a subset of parameters to be activated per token @Zhang_MoE]. @Google_Gemma4
 In the event that the model emits multiple malformed tool calls in a turn and cannot seem
 to recover on its own, the LLM is switched out with a more capable---though often more
 expensive or slow---model, such as GLM-5. @GLM5 This escalation process can go
@@ -539,9 +539,9 @@ times, a retry prompt is returned, explaining that the agent should change the a
 call the tool with different arguments.
 
 This system aids in limiting the cost of multiple tool calls with the same result (both
-for the client application and for the inference provider). In addition to that, it also
-aims to keep the context window concise and avoid clutter which would needlessly trigger
-the context compaction mechanisms, risking expensive cache misses.
+for the client application and for the inference provider). In addition to that, it aims
+to keep the context window concise and avoid clutter which would needlessly trigger the
+context compaction mechanisms, risking expensive cache misses.
 
 == System Prompt Design
 
@@ -554,9 +554,9 @@ general operating guidelines such as structured work, concise communication and 
 tool use. Sections specific to the agent's role describe the desired workflow it should
 follow. This includes the task delegation system, the team members with which to
 coordinate as well as how to use certain tools provided by the environment. Finally, each
-prompt explains the synchronous execution model of the MAS, ensuring that the models don't
-look for tools commonly found in systems with parallel execution. This common file
-structure keeps behaviour consistent across the firm, yet still allowing the agent to
+prompt explains the synchronous execution model of the MAS, ensuring that the models do
+not look for tools commonly found in systems with parallel execution. This common file
+structure keeps behaviour consistent across the firm, while still allowing the agent to
 adapt to its tasks without being over-constrained by the system prompt.
 
 The simple structure of the system prompts results in short files, which is a deliberate
@@ -572,11 +572,11 @@ The prompt design for this project consisted of an iterative process, with each 
 beginning as a short "job description" for each agent. As the project progressed and
 gained in complexity, additional instructions were introduced when runs exposed concrete
 points of failure due to a lack of information supplied by the system prompt. Such
-occurences included agents searching for nonexistent tools, repeating tool calls expecting
-a different result, or misinterpreting the structure of their environment. The result of
-this procedural design is a lightweight set of system prompts that give agents enough
-context to autonomously carry out actions in the MAS without constraints resulting in
-decreased working efficiency.
+occurrences included agents searching for nonexistent tools, repeating tool calls
+expecting a different result, or misinterpreting the structure of their environment. The
+result of this procedural design is a lightweight set of system prompts that give agents
+enough context to autonomously carry out actions in the MAS without constraints resulting
+in decreased working efficiency.
 
 // ==========================================================
 = Evaluation and Discussion
@@ -629,8 +629,8 @@ Since the system is designed to function like a virtual firm, the main focus of 
 evaluation lies on the efficiency and coordination of the agents. As such, the most
 important aspects are whether the agents decompose work, route the tasks to the right
 roles, efficiently solve them using the tools they have available, and eventually mark the
-task as completed. To achieve a more in-depth understanding of the process and performance
-of the MAS, the analysis separates six observable categories:
+tasks as completed. To achieve a more in-depth understanding of the process and
+performance of the MAS, the analysis separates six observable categories:
 
 + *Autonomy*: whether a run reaches completion naturally or is stopped by an externally
   imposed limit
@@ -643,14 +643,14 @@ of the MAS, the analysis separates six observable categories:
 + *Tool reliability*: malformed tool calls, retry behaviour and guardrail interventions
 
 The dataset on which the evaluation metrics and graphs below are based contains a total of
-#count-noun(total-runs, "run"), #to-word(successful-runs) of which rudimentary human
-review has deemed successful. Determining whether a run was successful simply entails
+#count-noun(total-runs, "run"), #to-word(successful-runs) of which were deemed successful
+by rudimentary human review. Determining whether a run was successful simply entails
 following the instructions the agents created#footnote[Usually found in the `README.md`
   file of the repository] and testing every part of the program exposed directly to the
 user, so the "success" of a run serves as a high-level indicator of whether a task was
 achieved and not as a concrete quality assessment.
 
-@run-overview provides an overview over the most important metrics of the aforementioned
+@run-overview provides an overview of the most important metrics of the aforementioned
 #count-noun(total-runs, "run"). In total, #to-word(task-done) of #to-word(task-total)
 delegated tasks were marked as completed, while #to-word(task-pending) remained pending
 when the orchestrator loops exited. This can be caused by the MAS reaching the
@@ -722,10 +722,11 @@ development team.
 The shape of the tree in @task-tree further clarifies how the agents interact. The
 centralised delegation model means that the CEO emits the first layer of tasks, team leads
 decompose them into subtasks, and workers operate on those subtasks. While task
-assignments to agents in another teams are limited, #pct(run-metric(ref-run, "cross_team_ratio")) of messages crossed team boundaries in #raw(ref-run.label). This
+assignments to agents in other teams are limited, #pct(run-metric(ref-run, "cross_team_ratio")) of messages crossed team boundaries in #raw(ref-run.label). This
 indicates a well-enforced chain of command when delegating tasks, but still shows that
 agents do exchange information with other teams, preventing them from over-optimising
-locally and thus leading to more work due to unclear requirements or miscommunications.
+locally, which could otherwise lead to more work due to unclear requirements or
+miscommunications.
 
 == Queue Dynamics and Task Completion
 
@@ -734,7 +735,7 @@ locally and thus leading to more work due to unclear requirements or miscommunic
 from a completed one. The chart thus shows the balance between agents creating work and
 consuming it. A task queue that grows faster than it is consumed would indicate
 over-delegation or insufficient capacity, while a queue that stays at or near zero would
-hint towards idle workers and under-utilisation of the company's resources.
+hint at idle workers and under-utilisation of the company's resources.
 
 #figure(
   pending-tasks-chart(ref-run),
@@ -765,7 +766,7 @@ synchronous nature of the orchestrating system. The result is a wave-like patter
 directly reflects the workings of the coordination loop: Most tasks are decomposed and
 delegated multiple times before any work is done on them.
 
-However, not only the amount of delegations per task plays a role for the system as a
+However, not only the number of delegations per task plays a role for the system as a
 whole, but also how efficient the system is in consuming that queue. @queue-exec records
 the time a task spends in the queue versus the time an agent is actively working on it. In
 #raw(ref-run.label), tasks spent an average of #pct(queue-wait-share(ref-run)) of their
@@ -791,15 +792,15 @@ lifetime waiting in a queue. This per-run average varies from #pct(queue-share-m
 
 Here, the greatest weakness of the sequential design becomes apparent: Any time a task
 spends in the queue is technically not productive, and some tasks spend almost their
-existence inside of a queue. While some tasks cannot be handled sequentially---e.g. a
-reviewer needs to wait for the coder to write the file to review first---most tasks could
-theoretically be parallelised. However, the longer wall-clock execution time that comes
-with a sequential queue is a result of the scope limitations defined in @scope.
+entire existence inside of a queue. While some tasks cannot be handled sequentially---e.g.
+a reviewer needs to wait for the coder to write the file to review first---most tasks
+could theoretically be parallelised. However, the longer wall-clock execution time that
+comes with a sequential queue is a result of the scope limitations defined in @scope.
 
 == Context Growth and Token Efficiency
 
 #block(breakable: false)[
-  @context-growth tracks the growth of the agent's context during the longest turns in
+  @context-growth tracks the growth of the agents' context during the longest turns in
   #raw(ref-run.label). The x-axis shows the individual request index at the point of the LLM
   call, while the y-axis displays the context size in thousands of
   characters#footnote[Character numbers are used because determining the exact token count
@@ -836,7 +837,7 @@ this#footnote[The cloud inference provider used for the tests conducted in this 
   not expose cache hit statistics via their API, so no conclusions could be made regarding
   the prompt caching efficiency.]. Furthermore, @context-growth selects only the most
 request-heavy turns, so the data represents the "worst-case scenarios" rather than the
-average situation. Nevertheless, the pattern fueling the context growth and the imbalance
+average situation. Nevertheless, the pattern fuelling the context growth and the imbalance
 between input and output becomes especially apparent when considering these cases.
 
 == Tool Use and Operational Reliability
@@ -867,7 +868,7 @@ development process by reading, inspecting and managing rather than delegating a
 and stepping back. Due to the unequal departmental effort, web search tools used by
 research agents constitute only a small part of the entire system
 (#count-noun(research-web-calls, "web-search/fetch call")), leaving them out of the graph.
-As such, @tool-use can be used to identfy the high-volume traits of the company rather
+As such, @tool-use can be used to identify the high-volume traits of the company rather
 than being a complete index of all agents' capabilities.
 
 The efficiency of a MAS is not only defined by which agents call which tools, but also
@@ -917,12 +918,12 @@ intervention in most cases.
 
 === Departmental Workflow Replication
 
-The analytics data enables an informed answer to the first research question (see
+The analytics data enable an informed answer to the first research question (see
 @problem-statement). Structurally, the system does exhibit a departmental hierarchy:
 Multiple agents successfully delegate tasks, act according to their assigned
 role---including tool calls---and task completion propagates through the entire delegation
 graph. Across #count-noun(total-runs, "run"), #task-done of #task-total tasks were
-completed. This constitutes meaningful evidence that a team of AI agents are able to
+completed. This constitutes meaningful evidence that a team of AI agents is able to
 decompose a large task into work organised across departments and produce a coherent and
 conceptually sound minimum viable product.
 
@@ -930,8 +931,8 @@ However, the MAS still heavily relies on guardrails and generous budgets to exec
 tasks. In that regard, the system could profit from further optimising the context
 management system as well as providing the LLMs with more information about their
 environment and how they can interact with it. This would work towards increasing the
-reliability of tool calls as well as the execution time, as the agents must spend less
-time adapting to their environment.
+reliability of tool calls as well as decreasing the execution time, as the agents must
+spend less time adapting to their environment.
 
 === Architectural Bottlenecks
 
@@ -968,25 +969,24 @@ policy---determined how much of the model's raw capabilities were reflected in i
 performance.
 
 Supplementary to this analysis, the question of cost when managing larger multi-agent
-system merits further consideration: If the #short-num(token-total) tokens processed
+systems merits further consideration: If the #short-num(token-total) tokens processed
 throughout the #count-noun(total-runs, "testing run") had been run on Anthropic's Fable
-5.2 model, the approximate cost would have amounted to
-\$#calc.round(sum-runs-metric(runs, "input_tokens") / 1000000 * 8 + sum-runs-metric(runs, "output_tokens") / 1000000 * 40, digits: 2) in a worst-case
-scenario#footnote[This approximation uses the official prices by
-  input and output tokens as of 03.12.2026 and does not account for discounts due to
-  prompt caching or more efficient subscription plans.]. Using open-weight models on Ollama Cloud (more details in @llms-used), the
-cost of the same work was kept well within the limits of a \$20 monthly cloud plan.
-While commercial frontier models could arguably achieve similar results with fewer
-tokens, such a large discrepancy illustrates the importance of choosing appropriate
-models for the task, avoiding large expenditures on LLMs whose capabilities would not be
-efficiently utilised in the context of the assigned work.
+5.2 model, the approximate cost would have amounted to \$#calc.round(sum-runs-metric(runs, "input_tokens") / 1000000 * 8 + sum-runs-metric(runs, "output_tokens") / 1000000 * 40, digits: 2) in a worst-case scenario#footnote[This approximation uses the official prices
+  by input and output tokens as of 03.12.2026 and does not account for discounts due to
+  prompt caching or more efficient subscription plans.]. Using open-weight models on
+Ollama Cloud (more details in @llms-used), the cost of the same work was kept well
+within the limits of a \$20 monthly cloud plan. While commercial frontier models could
+arguably achieve similar results with fewer tokens, such a large discrepancy illustrates
+the importance of choosing appropriate models for the task, avoiding large expenditures
+on LLMs whose capabilities would not be efficiently utilised in the context of the
+assigned work.
 
 == Implications
 
 === System Design
 
 A central implication to the way the MAS works is that simply improving the underlying
-model alone would not remove the observid bottlenecks. Queue wait, context re-reads and
+model alone would not remove the observed bottlenecks. Queue wait, context re-reads and
 tool retries are results of the way in which the harness manages and supplies information.
 Concurrency or an asynchronous scheduler could reduce idle time, though this would require
 fundamental changes to the source code in order to ensure the safety of workspace access
@@ -1018,7 +1018,7 @@ irreversible actions become important to ensure reliable operation in real-world
 environments. Furthermore, any automated agentic processes inside the simulated firm do
 not replace a human security or quality review, though agents may aid in matters such as
 cybersecurity and autonomously resolve vulnerabilities before they surface in production
-setups. What is mrore, the system's support for third-party inference providers makes data
+setups. What is more, the system's support for third-party inference providers makes data
 handling and cost transparency part of the considerations when setting up the MAS.
 
 // ==========================================================
@@ -1037,35 +1037,34 @@ What the system does not yet demonstrate is fully reliable autonomy. Its perform
 bounded less by the agents' ability to perform individual tasks than by the reliability of
 the components connecting the steps. The agents must still depend on guardrails,
 escalation policies and orchestration budgets to keep execution within usable bounds, and
-a prematurely finished run can cut off work before it is finished. Therefore, the agents
+a prematurely terminated run can cut off work before it is finished. Therefore, the agents
 do exhibit procedural autonomy within a departmental hierarchy, while the organisation as
-a whole remains dependent on human-defined goals, oversight and judgment.
+a whole remains dependent on human-defined goals, oversight and judegment.
 
 The second research question points to a comparable conclusion from a different
 perspective. The identified bottlenecks do not appear as independent shortcomings but as
 consequences of several combined architectural properties: Sequential task handling
 creates queues, leading to longer execution time. Accumulating conversational history
 progressively increases the cost of long-running work and can marginalise the information
-relevant for the task at hand. Tool friction conerts uncertainty about the environment
+relevant for the task at hand. Tool friction converts uncertainty about the environment
 into retries, model escalations and increased context usage. Finally, request budgets and
 turn limits largely determine how much of the work done by the agents reaches a terminal
-state. These phenomenons form a chain: A retried request consumes time and context, a
-larger context increases cost, and a stricture budget reduces the opportunity to
-recover---finally leading to unfinished work, which in turn decreases the quality of the
-final artefact. As such, the described bottlenecks can influence quality indirectly but
-cumulatively.
+state. These phenomena form a chain: A retried request consumes time and context, a larger
+context increases cost, and a stricter budget reduces the opportunity to recover---finally
+leading to unfinished work, which in turn decreases the quality of the final artifact. As
+such, the described bottlenecks can influence quality indirectly but cumulatively.
 
 The findings support a broader claim, relating to the entire MAS: Autonomy is a property
 which depends on the entire system, not simply on the agents' underlying language models.
 This project demonstrates that a firm is not defined by a collection of specialised
-workers, but rather by a network of coordination mechanisms spanning schedulting,
-communication, memory and accountability. The data indicate that the MAS reproduced the
-structural hierarchy of a firm more successfully than the systems maximising the
-hierarchy's effectiveness. While the agents are able to fulfill their tasks and assume the
-assigned roles, the points of interaction between the agents and their environment remain
-the critical point of failure. Consequently, improving the underlying LLM would be
-unlikely to yield significant improvements in addressing systemic bottlenecks, though it
-may render each individual agent more capable.
+workers, but rather by a network of coordination mechanisms spanning scheduling,
+communication, memory and accountability. The data indicate that the MAS more accurately
+reproduced the structural hierarchy of a firm than the systems ensuring the effectiveness
+of that hierarchy. While the agents are able to fulfil their tasks and assume the assigned
+roles, the points of interaction between the agents and their environment remain the
+critical point of failure. Consequently, improving the underlying LLM would be unlikely to
+yield significant improvements in addressing systemic bottlenecks, though it may render
+each individual agent more capable.
 
 The synthetic consultancy developed in this project demonstrates to what extent current AI
 agents can sustain the departmental structure and hierarchy of a modern small tech firm.
@@ -1079,12 +1078,12 @@ capabilities they contribute.
 
 == Future Outlook
 
-With regards to the further development of this project, the most promising direction is
+With regard to the further development of this project, the most promising direction is
 not the further addition of roles, but rather the improvement of the agents' integration
 with their environment. Most importantly, the interfaces for retrieving, summarising and
 discarding history according to the task at hand would profit from more concrete
 definitions and rules. This would aid in treating context more like a managed resource
-rather than a growing transctipt. Documenting tools in a more detailed manner and
+rather than a growing transcript. Documenting tools in a more detailed manner and
 returning structured and actionable errors when they fail would further help the system
 quickly recover from or deliberately escalate arising issues.
 
@@ -1094,7 +1093,7 @@ overarching quality of the product and of the consultancy itself. Future iterati
 project could judge the final artifact produced by the firm against explicit acceptance
 criteria to ensure a closer adherence to the initially defined specification. Such an
 evaluation would clarify the human coordinator's role as well: The client defines goals,
-reviews final artifacts and retains authority ove rsensitive actions. A human must never
+reviews final artifacts and retains authority over sensitive actions. A human must never
 have to compensate for opaque failures inside the MAS.
 
 In addition to goals affecting the internal structure of the existing system, several
@@ -1119,9 +1118,9 @@ steps that require careful consideration and interaction with a sensitive system
   #show: appendix  // Format everything as appendix from here on
   = Run Descriptions<run-desc>
 
-  While the paper only addresses the runs used to supply the analytics data using their
-  labels as defined in @run-overview, a more detailed description aids in better
-  understanding what the MAS achieved or what limits were hit.
+  As the paper only addresses the runs supplying the analytics data using their labels as
+  defined in @run-overview, a more detailed description aids in better understanding what
+  the MAS achieved or what limits were hit.
 
   #for run in runs {
     [
@@ -1134,13 +1133,13 @@ steps that require careful consideration and interaction with a sensitive system
   #pagebreak()
   = LLMs Used in the MAS
 
-  @llms-used provides an overview over which Large Language Models were used with this
+  @llms-used provides an overview of which Large Language Models were used with this
   project. Ollama Cloud was used as the inference provider in each case.
 
   #figure(
     table(
       columns: (1fr, 0.6fr, 0.8fr, 1fr, 1fr),
-      [*Model*], [*Creator*], [*Total Parametres*], [*Active Parametres* (MoE)], [*Context Window* (Tokens)],
+      [*Model*], [*Creator*], [*Total Parameters*], [*Active Parameters* (MoE)], [*Context Window* (Tokens)],
 
       [Gemma 4 @Google_Gemma4], [Google LLC], [31B], [--], [256K],
       [Beam @Reflection_Beam], [Reflection AI], [501.3B], [23.4B], [1M],
@@ -1162,7 +1161,7 @@ steps that require careful consideration and interaction with a sensitive system
       [1M],
     ),
     kind: table,
-    caption: [LLMs used as agents during testing],
+    caption: [LLMs used as agents during testing.],
   )<llms-used>
 ]
 
