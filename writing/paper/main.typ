@@ -131,9 +131,9 @@
 The use of Large Language Models (LLMs) has spread considerably in recent years, with
 enterprises in the IT sector increasingly integrating AI (Artificial Intelligence) agents
 into existing development workflows, but also developing new ways to utilise the potential
-of these modern tools. @McKinsey_AI2026 @Gartner_Agentic One of the primary advantages
-provided by AI agents lies in the significant speed increase when generating source code.
-@Duan_Productivity While LLMs have largely exhausted the aspect of writing boilerplate
+of these modern tools @McKinsey_AI2026 @Gartner_Agentic. One of the primary advantages
+provided by AI agents lies in the significant speed increase when generating source code @Duan_Productivity.
+While LLMs have largely exhausted the aspect of writing boilerplate
 code #footnote[Sections of code that are repeated in multiple places with little or no
   alteration], their problem-solving abilities are still rapidly advancing with new releases
 of the language models, as recorded by benchmarks such as SWE-bench @SWE-bench, depicted
@@ -141,8 +141,7 @@ in @swe-bench-graph.
 
 #figure(
   image("attachments/SWE-bench.png"),
-  caption: [SWE-bench success by release date for recently released LLMs.
-    @SWE-bench_Leaderboard],
+  caption: [SWE-bench success by release date for recently released LLMs @SWE-bench_Leaderboard.],
 )<swe-bench-graph>
 
 This direction of development facilitates a shift from traditional generative chat
@@ -162,13 +161,13 @@ the way a human team would.
 
 Solo entrepreneurs frequently face severe bottlenecks in the early software prototyping
 stage, as a single person must cover a wide range of tasks often spanning aspects like
-product management, system design, engineering, quality assurance and marketing.
-@Moyo_SoloDev This distribution of roles---or rather lack thereof---leads to an extremely
+product management, system design, engineering, quality assurance and marketing @Moyo_SoloDev.
+This distribution of roles---or rather lack thereof---leads to an extremely
 time-consuming development process that frequently results in projects being poorly
 maintained or even abandoned altogether. At the same time, experiments in which AI agents
 are tasked with managing a larger project autonomously and over longer periods of time
 have shown promising capabilities, though the need for strict guidance and clear goals has
-proven to be vital. @Anthropic_Vend
+proven to be vital @Anthropic_Vend.
 
 Continuing from agents taking on the tasks of a solo entrepreneur and moving towards a
 larger scale, these developments raise the question of whether a multi-agent system
@@ -253,7 +252,7 @@ project repository.
 In this paper, a _Large Language Model_ (LLM) is defined as a transformer-based deep
 neural network @Vaswani_Attention trained to predict the next token in a sequence. This
 fundamental mechanism enables coherent text generation, answers to questions and
-instruction following. @Han_LLMs While the AI agents employed in this project are LLMs at
+instruction following @Han_LLMs. While the AI agents employed in this project are LLMs at
 their core, several additional mechanisms expand their capabilities:
 
 + *Tool calling* enables the model to execute functions within its environment by
@@ -273,7 +272,7 @@ validity of their output against deterministic tools and act on errors without r
 multiple prompts from the caller. Thus, the LLM agent gains advanced decision-making
 capabilities as well as the ability to adapt to its environment in real-time. Furthermore,
 tools enable the LLM to carry out actions that would not be possible using text generation
-alone. @Krishnan_AgentEvolution @Anthropic_Vend
+alone @Krishnan_AgentEvolution @Anthropic_Vend.
 
 In this project, several agents are equipped with various tools and capabilities,
 depending on their individual role. This results in a team of specialised individuals that
@@ -283,7 +282,7 @@ governing the delegation of tasks as well as the decision-making process.
 == Multi-Agent Systems
 
 A Multi-Agent System (MAS) is a group of independently operating AI agents collaborating
-on achieving a shared goal. @Wooldridge_MASIntro In the context of this project, the most
+on achieving a shared goal @Wooldridge_MASIntro. In the context of this project, the most
 important properties of a MAS are:
 
 + *Collaboration:* Agents exchange information and delegate subtasks to each other.
@@ -296,14 +295,14 @@ important properties of a MAS are:
 
 These properties facilitate the distribution of a broader workload across multiple
 specialised agents, enabling significantly more advanced and domain-specific problem
-solving than a single agent could achieve. @Krishnan_AgentEvolution
+solving than a single agent could achieve @Krishnan_AgentEvolution.
 
 == Context Windows
 
 While the number of parameters that an LLM employs has long been an industry standard
-measure for model size and performance, @IBM_ContextWindow the metric that most frequently
-limits the real-world applications of agentic systems is the context window.
-@Paulsen_ContextWindow It is the LLM's "working memory", with the context length limiting
+measure for model size and performance @IBM_ContextWindow, the metric that most frequently
+limits the real-world applications of agentic systems is the context window @Paulsen_ContextWindow.
+It is the LLM's "working memory", with the context length limiting
 the amount of tokens that the language model can process in a turn. Since AI agents
 interact with their environment, they frequently perform actions which inject a large
 amount of information into the LLM's context window. As such, the supported context length
@@ -320,7 +319,7 @@ speed as the model no longer fits into the graphics card's VRAM along with the s
 reserved for the context window.
 
 A possible solution to the context and model weights both consuming VRAM is the use of the
-Mixture-of-Experts (MoE) architecture, @Zhang_MoE which enables a large part of the model
+Mixture-of-Experts (MoE) architecture @Zhang_MoE, which enables a large part of the model
 weights to be unloaded while maintaining the total model size. For each token, only a
 sub-group of parameters---experts---are activated, significantly reducing the memory
 requirements of the hardware the inference runs on. This architecture has become
@@ -341,8 +340,8 @@ tool itself is modified.
 
 The second essential element of the project is a standalone LiteLLM proxy server @LiteLLM
 that acts as a router between the client application and the inference provider(s). It
-exposes a single API endpoint (compatible with the OpenAI API schema
-@OpenAI_APIReference), making the location of the inference interchangeable. This means
+exposes a single API endpoint (compatible with the OpenAI API schema @OpenAI_APIReference),
+making the location of the inference interchangeable. This means
 that nothing changes in the program code or configuration if the LLMs run locally---e.g.
 via an Ollama @Ollama server---or on a cloud provider plan. Moreover, the proxy server
 provides powerful features for API key provisioning, various tracking mechanisms as well
@@ -518,11 +517,11 @@ consecutive failed tool calls lead to the LLM being replaced with a more capable
 trading cost for accuracy.
 
 Concretely, such an "escalation ladder" may use a small, low-cost model by default---such
-as a locally served Gemma 4 26B MoE #footnote[MoE: Mixture-of-Experts; architecture which
-  allows only a subset of parameters to be activated per token @Zhang_MoE]. @Google_Gemma4
+as a locally served Gemma 4 26B MoE @Google_Gemma4#footnote[MoE: Mixture-of-Experts; architecture which
+  allows only a subset of parameters to be activated per token @Zhang_MoE.].
 In the event that the model emits multiple malformed tool calls in a turn and cannot seem
 to recover on its own, the LLM is switched out with a more capable---though often more
-expensive or slow---model, such as GLM-5. @GLM5 This escalation process can go
+expensive or slow---model, such as GLM-5 @GLM5. This escalation process can go
 through as many levels as set up by the user, though having too many possible models can
 increase cost in the case of a real system error that the LLMs cannot handle, as the
 program only surfaces the error after all options for more capable models have been
@@ -1100,7 +1099,7 @@ In addition to goals affecting the internal structure of the existing system, se
 technical extensions could increase the versatility of the project. Firstly,
 interoperability with external agents using the A2A protocol @Google_A2A could allow the
 simulated firm to collaborate with specialised agents outside its own runtime and
-environment. @Duan_A2A Secondly, letting the MAS run directly inside the staging
+environment @Duan_A2A. Secondly, letting the MAS run directly inside the staging
 environment of an existing product would allow for a reduction of both friction and time
 spent between planning, execution and real-world testing. Lastly, an agent dedicated to
 human interaction---separate from the CEO node as set up in this project---could delegate
@@ -1152,9 +1151,9 @@ steps that require careful consideration and interaction with a sensitive system
         for prefill],
       [1M],
 
-      [MiMo-V2.6 Pro#footnote[This model was later removed from the tests as it
+      [MiMo-V2.6 Pro @Xiaomi_mimo#footnote[This model was later removed from the tests as it
           exhibited low tool calling reliability, leading to the termination of several
-          runs.] @Xiaomi_mimo],
+          runs.]],
       [Xiaomi],
       [1.02T],
       [42B],

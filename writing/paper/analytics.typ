@@ -131,7 +131,7 @@ rest is human-made.
       product as close as possible to the target specified in the briefing document.
 
       The reason this run exited with an error was an LLM hallucination by the
-      `mimo-v-2.6-pro` model, @Xiaomi_mimo leading the model to emit over 1800 tool calls
+      `mimo-v-2.6-pro` model @Xiaomi_mimo, leading the model to emit over 1800 tool calls
       reading various files in the repository, with each file being read multiple times by
       different processes (distributed among the `read_file` tool and the `run_command`
       tool using either `grep` or `cat`). This led to an `OS Error 4` on the host system
