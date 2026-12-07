@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Render a human-readable HTML summary for one or more analytics runs.
 
-The analytics exporter writes a stable set of CSV tables into
-`analytics/runs/<timestamp>_<short-id>/`. This script reads those files without
-importing the application and renders `summary.html` next to them.
+The analytics exporter writes CSV tables into the configured
+`ANALYTICS_OUTPUT_DIR`, for example `analytics/runs/<timestamp>_<short-id>/`.
+This script reads those files without importing the application and renders
+`summary.html` next to them.
 
 Usage:
     python analytics/render_summary.py
@@ -34,7 +35,7 @@ DEFAULT_RUNS_DIR = SCRIPT_DIR / "runs"
 DEFAULT_TEMPLATE = SCRIPT_DIR / "summary_template.html.j2"
 DEFAULT_OUTPUT_NAME = "summary.html"
 
-# Friendly names for guardrail counters from the summary CSVs.
+# Friendly names for guardrail counters from the summary CSVs
 GUARDRAIL_COUNTER_LABELS: dict[str, str] = {
     "guardrail_tool_call_budget_exceeded": "Tool call budget exceeded",
     "guardrail_repeated_tool_streak": "Repeated tool streak",
@@ -149,6 +150,7 @@ def _json_list(value: object) -> list[str]:
 
 
 def format_integer(value: object) -> str:
+    """Format a numeric value with thousands separators"""
     number = _number(value)
     if number is None:
         return _text(value)
@@ -156,6 +158,7 @@ def format_integer(value: object) -> str:
 
 
 def format_number(value: object) -> str:
+    """Format a numeric value with up to two decimal places"""
     number = _number(value)
     if number is None:
         return _text(value)
@@ -165,6 +168,7 @@ def format_number(value: object) -> str:
 
 
 def format_percent(value: object) -> str:
+    """Format a ratio or percentage value for display"""
     number = _number(value)
     if number is None:
         return ""
@@ -172,6 +176,7 @@ def format_percent(value: object) -> str:
 
 
 def format_duration(value: object) -> str:
+    """Format a millisecond duration for human readers"""
     number = _number(value)
     if number is None or number < 0:
         return ""
@@ -190,6 +195,7 @@ def format_duration(value: object) -> str:
 
 
 def format_timestamp(value: object) -> str:
+    """Format an ISO timestamp for display"""
     text = _text(value)
     if not text:
         return ""
@@ -201,11 +207,13 @@ def format_timestamp(value: object) -> str:
 
 
 def plural(count: int, singular: str, plural_form: str | None = None) -> str:
+    """Return a singular or plural word for a count"""
     word = singular if count == 1 else (plural_form or f"{singular}s")
     return f"{count:,} {word}"
 
 
 def fact(label: str, value: object) -> dict[str, str]:
+    """Build one label/value card for the template"""
     return {"label": label, "value": str(value)}
 
 
@@ -221,6 +229,7 @@ def _truncate(text: str, limit: int = 500) -> str:
 
 
 def status_tone(status: object) -> str:
+    """Map a task status to a CSS tone"""
     value = _text(status).lower().replace("_", " ")
     if value in {"done", "completed", "complete", "success", "succeeded"}:
         return "success"
@@ -232,6 +241,7 @@ def status_tone(status: object) -> str:
 
 
 def outcome_tone(outcome: object) -> str:
+    """Map a turn outcome to a CSS tone"""
     value = _text(outcome).lower().replace("_", " ")
     if value in {"done", "completed", "complete", "success", "succeeded"}:
         return "success"
@@ -280,6 +290,7 @@ def _build_agent_reports(
     rows: Sequence[dict[str, str]],
     tool_calls: Sequence[dict[str, str]],
 ) -> list[dict[str, object]]:
+    """Build per-agent report sections from summary and tool rows"""
     tools_by_agent = _agent_tool_rows(tool_calls)
     reports: list[dict[str, object]] = []
     for row in rows:
@@ -385,6 +396,7 @@ def _build_agent_reports(
 
 
 def _build_team_reports(rows: Sequence[dict[str, str]]) -> list[dict[str, object]]:
+    """Build per-team report sections from team summary rows"""
     reports: list[dict[str, object]] = []
     for row in rows:
         facts: list[dict[str, str]] = []
@@ -423,6 +435,7 @@ def _build_team_reports(rows: Sequence[dict[str, str]]) -> list[dict[str, object
 
 
 def _build_model_reports(rows: Sequence[dict[str, str]]) -> list[dict[str, object]]:
+    """Build per-model report sections from model summary rows"""
     reports: list[dict[str, object]] = []
     for row in rows:
         facts: list[dict[str, str]] = []
@@ -471,7 +484,9 @@ def _build_model_reports(rows: Sequence[dict[str, str]]) -> list[dict[str, objec
 
 
 def _build_task_reports(rows: Sequence[dict[str, str]]) -> list[dict[str, object]]:
+    """Build the hierarchical task report from task rows"""
     def sort_key(row: dict[str, str]) -> tuple[int, str]:
+        # Keep task rows in stable numeric order for the narrative
         task_id = _integer(row.get("task_id"))
         return (task_id if task_id is not None else 10**9, _text(row.get("task_id")))
 
@@ -545,6 +560,7 @@ def _build_task_reports(rows: Sequence[dict[str, str]]) -> list[dict[str, object
 
 
 def _build_timeline(rows: Sequence[dict[str, str]]) -> list[dict[str, object]]:
+    """Build a chronological turn timeline"""
     timeline: list[dict[str, object]] = []
     for row in sorted(rows, key=lambda item: _text(item.get("started_at_utc"))):
         task_id = _text(row.get("task_id"))
@@ -606,6 +622,7 @@ def _build_timeline(rows: Sequence[dict[str, str]]) -> list[dict[str, object]]:
 
 
 def _build_tool_reports(rows: Sequence[dict[str, str]]) -> list[dict[str, object]]:
+    """Group tool attempts by tool and outcome for the report"""
     stats: dict[str, dict[str, Any]] = {}
     for row in rows:
         name = _text(row.get("tool_name")) or "unknown"
@@ -638,6 +655,7 @@ def _build_tool_reports(rows: Sequence[dict[str, str]]) -> list[dict[str, object
 
 
 def _build_guardrail_report(rows: Sequence[dict[str, str]]) -> dict[str, object] | None:
+    """Build guardrail totals and recent-event details"""
     if not rows:
         return None
 
@@ -692,6 +710,7 @@ def _build_communication_report(
     messages: Sequence[dict[str, str]],
     threads: Sequence[dict[str, str]],
 ) -> dict[str, object] | None:
+    """Build message and thread communication statistics"""
     messages_total = _positive_int(run_summary.get("messages_total"))
     threads_total = _positive_int(run_summary.get("threads_total"))
     if not messages_total and not threads_total and not messages and not threads:
@@ -746,6 +765,7 @@ def _build_kpis(
     run_summary: dict[str, str],
     agents: Sequence[dict[str, object]],
 ) -> list[dict[str, str]]:
+    """Build the headline KPI cards for one run"""
     kpis: list[dict[str, str]] = []
 
     total_tasks = _positive_int(run_summary.get("total_tasks"))
@@ -849,6 +869,7 @@ def _build_overview(
     teams: Sequence[dict[str, object]],
     models: Sequence[dict[str, object]],
 ) -> list[str]:
+    """Build the run overview section"""
     paragraphs: list[str] = []
     if not run_summary:
         return paragraphs
@@ -970,6 +991,7 @@ def _build_overview(
 
 
 def _join_words(parts: Sequence[str], final: str = "and") -> str:
+    """Join words with commas and a configurable final conjunction"""
     if not parts:
         return ""
     if len(parts) == 1:
@@ -1104,6 +1126,7 @@ def render_run(
 
 
 def is_run_directory(path: Path) -> bool:
+    """Return whether a path looks like an exported analytics run"""
     return any((path / name).is_file() for name in CANONICAL_TABLES)
 
 
@@ -1137,6 +1160,7 @@ def discover_run_directories(paths: Sequence[str] | None) -> list[Path]:
 
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
+    """Parse command-line arguments for the renderer"""
     parser = argparse.ArgumentParser(description="Render an HTML summary for analytics run CSV exports.")
     _ = parser.add_argument(
         "paths",
@@ -1162,6 +1186,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """Run the summary renderer and return a process exit code"""
     args = parse_args(argv)
     try:
         run_directories = discover_run_directories(args.paths)

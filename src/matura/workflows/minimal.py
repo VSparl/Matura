@@ -1,3 +1,5 @@
+"""Minimal CEO-to-research-lead workflow for a single question."""
+
 from pathlib import Path
 
 from pydantic_ai.capabilities import WebFetch, WebSearch
@@ -37,6 +39,7 @@ research_lead: Algonaut = Algonaut(
 )
 
 
+# Run the workflow only when this module is executed directly
 if __name__ == "__main__":
     logger.info(f"Running workflow {__file__}")
     orchestrator: Orchestrator = Orchestrator(recorder=analytics, workflow_name="minimal")

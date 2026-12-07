@@ -1,3 +1,5 @@
+"""End-to-end FinSim company workflow with three-level delegation."""
+
 from pathlib import Path
 
 from pydantic_ai import RunUsage, ToolCallPart
@@ -23,7 +25,7 @@ BRIEF_FILENAME: str = "brief_finsim.md"
 
 AGENT_PROMPT_ARGS: dict[str, str] = {"working_dir": str(settings.SANDBOX_DIR)}
 
-# One recorder is shared by every agent and the orchestrator for this run.
+# Share one recorder across every agent and the orchestrator
 analytics: AnalyticsRecorder = AnalyticsRecorder(workflow_name=WORKFLOW_NAME)
 
 
@@ -37,6 +39,7 @@ def file_key_id(call: ToolCallPart) -> str | None:
     return call.args_as_dict().get("path")
 
 
+# Compact old context in stages before it can exhaust the model window
 compaction_system = {
     "tiers": [
         DeduplicateFileReads(file_key=file_key_id),
@@ -46,6 +49,7 @@ compaction_system = {
     "target_fraction": 0.7,
 }
 
+# The CEO delegates strategy work and only reviews the finished product
 ceo: Algonaut = Algonaut(
     role="ceo",
     team="ceo",
@@ -200,11 +204,12 @@ def notify_finish(success: bool) -> None:
     )
 
 
-# Setup
+# Prepare the writable sandbox before constructing agents
 settings.SANDBOX_DIR.mkdir(parents=True, exist_ok=True)
 task: str = Path(Path(__file__).resolve().parent, BRIEF_FILENAME).expanduser().resolve().read_text()
 orchestrator: Orchestrator = Orchestrator(recorder=analytics, workflow_name=WORKFLOW_NAME)
 
+# Run the workflow only when this module is executed directly
 if __name__ == "__main__":
     logger.info(f"Running workflow {WORKFLOW_NAME}")
     try:
@@ -216,8 +221,7 @@ if __name__ == "__main__":
         logger.critical(e)
         notify_finish(False)
     finally:
-        # `Orchestrator.run()` exports on normal and exceptional termination;
-        # this final fallback covers setup failures before the run starts.
+        # Export setup failures that happen before `run()` starts
         if analytics.run_record is not None and analytics.export_path is None:
             _ = analytics.finish_and_export()
 

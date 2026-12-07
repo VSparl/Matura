@@ -1,3 +1,5 @@
+"""Weather and air-quality API product benchmark workflow."""
+
 from pathlib import Path
 
 from pydantic_ai import RunUsage
@@ -13,7 +15,7 @@ from matura.core.tasks import Task
 
 AGENT_PROMPT_ARGS: dict[str, str] = {"working_dir": str(settings.SANDBOX_DIR)}
 
-# One recorder is shared by every agent and the orchestrator for this run.
+# Share one recorder across every agent and the orchestrator
 analytics: AnalyticsRecorder = AnalyticsRecorder(workflow_name="full")
 
 ceo: Algonaut = Algonaut(
@@ -147,10 +149,11 @@ def notify_finish(success: bool) -> None:
         ]
     )
 
-# Setup
+# Prepare the writable sandbox before constructing agents
 settings.SANDBOX_DIR.mkdir(parents=True, exist_ok=True)
 orchestrator: Orchestrator = Orchestrator(recorder=analytics, workflow_name="full")
 
+# Run the workflow only when this module is executed directly
 if __name__ == "__main__":
     logger.info(f"Running workflow {__file__}")
     try:
@@ -169,8 +172,7 @@ if __name__ == "__main__":
         logger.critical(e)
         notify_finish(False)
     finally:
-        # `Orchestrator.run()` exports on normal and exceptional termination;
-        # this final fallback covers setup failures before the run starts.
+        # Export setup failures that happen before `run()` starts
         if analytics.run_record is not None and analytics.export_path is None:
             _ = analytics.finish_and_export()
 

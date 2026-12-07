@@ -32,24 +32,22 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends nodejs \
     && rm -rf /var/lib/apt/lists/*
 
-# Install only the runtime dependencies; the application itself is run from
-# /app/src so prompt and task Markdown files stay inside the image
+# Install runtime dependencies; source is copied separately to keep prompts in-image
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-install-project --no-dev \
     && rm -rf /root/.cache/uv
 
 COPY src ./src
 COPY Makefile ./
-# Apply local dependency patches from the single Makefile target.
+# Apply local dependency patches through the Makefile target
 RUN make patch
 # Make source read-only to prevent accidental writes
 RUN chmod -R 555 /app/src
 
-# Initialize an isolated uv project in /sandbox so agents can safely run
-# `uv add` or `uv run` without colliding with /app/.venv
+# Initialise an isolated uv project in /sandbox for agent commands
 RUN mkdir -p /sandbox /analytics \
     && uv init --bare --no-readme --python 3.14 /sandbox \
     && uv venv /sandbox/.venv --python 3.14
 
 ENTRYPOINT ["python", "-m"]
-CMD ["matura.workflows.tax_calculator.main"]
+CMD ["matura.workflows.default.main"]

@@ -239,7 +239,7 @@ class LoadThreadTests(AlgonautCommunicationTest):
     def test_unload_thread_replaces_tool_call_result(self) -> None:
         # A transcript only enters `current_context` through pydantic-ai's run loop
         # (as the `ToolReturnPart` of the `load_thread` call), so the state after a
-        # real run is simulated here instead of calling the tools directly.
+        # real run is simulated here instead of calling the tools directly
         part: ToolReturnPart = ToolReturnPart(
             tool_name="load_thread",
             content="=== Loaded thread 0 (1 message(s)) ===\n\nhi bob\n\n=== End of thread 0 ===",

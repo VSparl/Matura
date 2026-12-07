@@ -1,7 +1,7 @@
 .PHONY: help test clean sandbox deps post build-x86 build-arm patch
 .DEFAULT_GOAL := help
 
-# How much space to leave for the commands in the help message
+# Width of command names in help output
 COMMAND_COL_WIDTH := 10
 
 # Docker image build settings
@@ -11,10 +11,7 @@ IMAGE_ARM_ARCHIVE ?= algonaut-arm.tar.gz
 BUILD_CONTEXT ?= .
 BUILDX_BUILDER ?= algonaut-multiarch
 
-# Build the requested platform. A native build is loaded into the local Docker
-# daemon. A cross-platform build is written to a compressed Docker archive in
-# the project root instead, so it can be transferred without leaving a
-# foreign-architecture image on the build host.
+# Build natively when possible, otherwise save a transferable image archive
 define build_for_arch
 	@set -eu; \
 	host_arch="$$(uname -m)"; \
@@ -68,11 +65,11 @@ deps: ## Install dependencies using `uv`
 	@uv sync
 
 post: ## Reconciliate the analytics files of the last run
-	@$(eval LAST_FOLDER := $(shell ls -td ~/programming/Matura/analytics/v1/*/ | head -1))
+	@$(eval LAST_FOLDER := $(shell ls -td ./analytics/*/ | head -1))
 	@mv ./app.log $(LAST_FOLDER)
 	@cp ./analytics/human_analysis.csv $(LAST_FOLDER)
 	@python3 ./analytics/render_summary.py $(LAST_FOLDER)
-	@nvim $(LAST_FOLDER)human_analysis.csv
+	@$$EDITOR $(LAST_FOLDER)human_analysis.csv
 
 build-x86: ## Build the x86 image (or save it if the host is ARM)
 	$(call build_for_arch,x86,linux/amd64,$(IMAGE_X86_ARCHIVE))

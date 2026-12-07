@@ -1,6 +1,4 @@
-# This is an example config file for the LiteLLM Proyx Server. If you have
-# configured the .env file, this config contains everything you need for a basic
-# deploy. Here, you configure your models
+# Example LiteLLM proxy configuration; fill in .env and adjust the model list
 
 model_list:
   # ====================
@@ -10,19 +8,19 @@ model_list:
     litellm_params:
       model: ollama_chat/gemma4:31b  # What the model is called when querying the inference provider
       api_base: https://api.ollama.com  # API base of the inference provider
-      api_key: os.environ/OLLAMA_FREE_API_KEY  # Automatically gets `OLLAMA_FREE_API_KEY` from env vars
+      api_key: os.environ/OLLAMA_API_KEY  # Automatically gets `OLLAMA_API_KEY` from env vars
 
   - model_name: general-medium
     litellm_params:
       model: ollama_chat/beam
       api_base: https://api.ollama.com
-      api_key: os.environ/OLLAMA_FREE_API_KEY
+      api_key: os.environ/OLLAMA_API_KEY
 
   - model_name: general-large
     litellm_params:
       model: ollama_chat/mistral-large-4
       api_base: https://api.ollama.com
-      api_key: os.environ/OLLAMA_PAID_API_KEY
+      api_key: os.environ/OLLAMA_API_KEY
 
   # ===========
   # Coding LLMs
@@ -31,22 +29,16 @@ model_list:
     litellm_params:
       model: ollama_chat/glm-5.3-flash
       api_base: https://api.ollama.com
-      api_key: os.environ/OLLAMA_FREE_API_KEY
+      api_key: os.environ/OLLAMA_API_KEY
 
   - model_name: coding-medium
     litellm_params:
       model: ollama_chat/deepseek-v4.1-flash
       api_base: https://api.ollama.com
-      api_key: os.environ/OLLAMA_PAID_API_KEY
-
-  - model_name: coding-large
-    litellm_params:
-      model: ollama_chat/glm-5.3
-      api_base: https://api.ollama.com
-      api_key: os.environ/OLLAMA_PAID_API_KEY
+      api_key: os.environ/OLLAMA_API_KEY
 
 litellm_settings:
-  drop_params: true  # Ignore additional parametres unsupported by the inference provider
+  drop_params: true  # Ignore additional parameters unsupported by the inference provider
 
 general_settings:
   store_prompts_in_spend_logs: true  # Enable logging of request/response data

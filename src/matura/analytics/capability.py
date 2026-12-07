@@ -1,5 +1,9 @@
 """Pydantic AI lifecycle capability used for request and tool analytics.
 
+The capability observes model-request and tool-execution boundaries and forwards
+identity, timing, usage and guardrail metadata to `AnalyticsRecorder`. Recording
+failures are logged and never interrupt the agent run.
+
 This file was written by AI and corrected by a human.
 """
 
@@ -111,6 +115,7 @@ class AnalyticsCapability(AbstractCapability[object]):
     )
 
     def _context_values(self) -> dict[str, str]:
+        """Return the identity fields shared by recorder calls."""
         return {
             "agent_id": self.agent_id,
             "role": self.role,
@@ -120,6 +125,7 @@ class AnalyticsCapability(AbstractCapability[object]):
     def _open_request_for(
         self, request_id: str | None = None
     ) -> RequestContextEntry | None:
+        """Find an open request by ID, or return the most recent one."""
         if request_id is not None:
             for entry in reversed(self._open_requests):
                 if entry.get("request_id") == request_id:
@@ -130,6 +136,7 @@ class AnalyticsCapability(AbstractCapability[object]):
     def _start_request(
         self, ctx: RunContext[object], request_context: ModelRequestContext
     ) -> RequestContextEntry:
+        """Capture request identity and context size before the model call."""
         request_id = uuid.uuid4().hex
         messages = request_context.messages
         entry: RequestContextEntry = {
@@ -161,6 +168,7 @@ class AnalyticsCapability(AbstractCapability[object]):
     async def before_model_request(
         self, ctx: RunContext[object], request_context: ModelRequestContext
     ) -> ModelRequestContext:
+        """Open a request record for every model call."""
         try:
             _ = self._start_request(ctx, request_context)
         except Exception:  # Analytics must never abort a run
@@ -175,6 +183,7 @@ class AnalyticsCapability(AbstractCapability[object]):
         request_context: ModelRequestContext,
         response: ModelResponse,
     ) -> ModelResponse:
+        """Close the matching request record after a successful response."""
         try:
             entry = self._open_request_for()
             if entry is not None:
@@ -204,9 +213,8 @@ class AnalyticsCapability(AbstractCapability[object]):
         request_context: ModelRequestContext,
         handler: WrapModelRequestHandler,
     ) -> ModelResponse:
-        # `before_model_request` normally opens the request. If this hook is
-        # called in isolation, create a best-effort entry so failures are
-        # still observable.
+        """Close request analytics when the model call raises or succeeds."""
+        # Create a best-effort request entry and keep failures observable
         if self._open_request_for() is None:
             _ = self._start_request(ctx, request_context)
         try:
@@ -239,6 +247,7 @@ class AnalyticsCapability(AbstractCapability[object]):
         args: RawToolArgs,
         error: ValidationError | ModelRetry,
     ) -> ValidatedToolArgs:
+        """Record schema-validation failures as guardrail events."""
         try:
             tool_name = tool_def.name or call.tool_name
             raw_args = call.args
@@ -280,6 +289,7 @@ class AnalyticsCapability(AbstractCapability[object]):
         args: ValidatedToolArgs,
         handler: WrapToolExecuteHandler,
     ) -> object:
+        """Record tool start, success, retry and failure boundaries."""
         tool_call_id = call.tool_call_id or uuid.uuid4().hex
         tool_name = tool_def.name or call.tool_name
         try:
@@ -307,6 +317,7 @@ class AnalyticsCapability(AbstractCapability[object]):
             result = await handler(args)
         except BaseException as error:
             try:
+                # Separate guardrail retries from ordinary execution failures
                 guardrail_type = str(getattr(error, "guardrail_type", "") or "")
                 context_guardrail_recorded = False
                 tool_context = self.recorder.get_tool_context(tool_call_id)
@@ -318,6 +329,7 @@ class AnalyticsCapability(AbstractCapability[object]):
                     context_guardrail_recorded = bool(
                         tool_context.get("guardrail_recorded", False)
                     )
+                # Pydantic retries and guardrails use different failure stages
                 is_retry = isinstance(error, (ModelRetry, ToolRetryError)) or bool(
                     guardrail_type
                 )
@@ -375,4 +387,5 @@ class AnalyticsCapability(AbstractCapability[object]):
     async def after_run(
         self, ctx: RunContext[object], *, result: AgentRunResult[object]
     ) -> AgentRunResult[object]:
+        """Pass the completed run through unchanged."""
         return result

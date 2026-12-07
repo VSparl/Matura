@@ -69,7 +69,7 @@ def has_system_prompt_part(message: Any) -> bool:
 class HistoryTestBase(unittest.TestCase):
     @override
     def setUp(self) -> None:
-        # Shared class-level state is reset before each test.
+        # Shared class-level state is reset before each test
         Registry.registry.clear()
         Inbox.all_threads.clear()
         Thread.next_thread_id = 0

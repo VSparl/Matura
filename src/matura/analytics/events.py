@@ -1,6 +1,6 @@
 """Typed analytics events, row models and the stable CSV schema.
 
-The recorder stores one append-only stream of :class:`AnalyticsEvent` objects.
+The recorder stores one append-only stream of `AnalyticsEvent` objects.
 Every specialised table is a projection of that stream. Keeping the event
 stream canonical makes it possible to verify the summaries independently and
 to add new analyses later without changing the instrumentation points.
@@ -21,14 +21,11 @@ from pydantic import BaseModel, ConfigDict, Field
 
 SCHEMA_VERSION: str = "1.0"
 
-# Dynamic analytics payloads and CSV rows are dictionaries whose exact values
-# vary by event/table. `object` keeps them strongly typed without pretending
-# every cell has the same concrete type.
+# Dynamic payload rows use `object` values because each event has a different shape
 type AnalyticsPayload = dict[str, object]
 type AnalyticsRow = dict[str, object]
 
-# The CSV contract is intentionally explicit and ordered. New columns may be
-# appended in a future schema version, but existing columns must not be reordered.
+# The CSV contract is ordered; append columns only in a future schema version
 EVENT_COLUMNS: list[str] = [
     "event_id",
     "run_id",
@@ -411,7 +408,7 @@ GUARDRAIL_COUNT_COLUMNS: list[str] = [
     "guardrail_" + guardrail_type.lower() for guardrail_type in GUARDRAIL_TYPES
 ]
 
-# Add the per-type counters to the summary schemas at a fixed position.
+# Add the per-type counters to the summary schemas at a fixed position
 for _columns in (
     RUN_SUMMARY_COLUMNS,
     AGENT_SUMMARY_COLUMNS,
@@ -422,7 +419,7 @@ for _columns in (
     for _index, _column in enumerate(GUARDRAIL_COUNT_COLUMNS):
         _columns.insert(_insert_at + _index, _column)
 
-# All output files; per-agent projection files are generated separately.
+# All output files; per-agent projection files are generated separately
 TABLE_FILES: dict[str, list[str]] = {
     "manifest.csv": MANIFEST_COLUMNS,
     "events.csv": EVENT_COLUMNS,
@@ -523,8 +520,7 @@ def duration_ms(
     finished = parse_timestamp(finished_at_utc)
     if started is None or finished is None:
         return None
-    # Timestamps are stored with millisecond precision; rounding here avoids
-    # binary-float artifacts inside the canonical event payload as well as in CSV.
+    # Millisecond rounding avoids binary-float artifacts in events and CSV
     return round(max(0.0, (finished - started).total_seconds() * 1000.0), 3)
 
 
@@ -604,9 +600,11 @@ class AnalyticsEvent(BaseModel):
 
     @property
     def payload_json(self) -> str:
+        """Serialize event-specific fields for the CSV event stream."""
         return compact_json(self.payload)
 
     def as_event_row(self) -> AnalyticsRow:
+        """Flatten this event into the canonical events table row."""
         return {
             "event_id": self.event_id,
             "run_id": self.run_id,
@@ -627,6 +625,8 @@ class _RowModel(BaseModel):
 
 
 class RequestRecord(_RowModel):
+    """One model request attempt and its usage metadata."""
+
     run_id: str = ""
     turn_id: int | None = None
     task_id: int | None = None
@@ -660,6 +660,8 @@ class RequestRecord(_RowModel):
 
 
 class ToolCallRecord(_RowModel):
+    """One tool attempt, including validation, retry and guardrail metadata."""
+
     run_id: str = ""
     turn_id: int | None = None
     task_id: int | None = None
@@ -691,6 +693,8 @@ class ToolCallRecord(_RowModel):
 
 
 class GuardrailRecord(_RowModel):
+    """One limit violation, warning or model-escalation event."""
+
     event_id: int = 0
     run_id: str = ""
     timestamp_utc: str = ""
@@ -717,6 +721,8 @@ class GuardrailRecord(_RowModel):
 
 
 class TurnRecord(_RowModel):
+    """One agent turn with context and outcome counters."""
+
     run_id: str = ""
     turn_id: int = 0
     task_id: int | None = None
@@ -758,6 +764,8 @@ class TurnRecord(_RowModel):
 
 
 class TaskRecord(_RowModel):
+    """One task and its queue, execution and child-task totals."""
+
     task_id: int = 0
     parent_id: int | None = None
     assignee_id: str = ""
@@ -784,6 +792,8 @@ class TaskRecord(_RowModel):
 
 
 class MessageRecord(_RowModel):
+    """One email-like message exchanged by agents."""
+
     message_index: int = 0
     thread_id: int | None = None
     sender_id: str = ""
@@ -803,6 +813,8 @@ class MessageRecord(_RowModel):
 
 
 class ThreadRecord(_RowModel):
+    """One conversation thread and its participant summary."""
+
     thread_id: int = 0
     participants: str = ""
     message_count: int = 0
@@ -816,6 +828,8 @@ class ThreadRecord(_RowModel):
 
 
 class ContextRecord(_RowModel):
+    """One context load or unload operation."""
+
     run_id: str = ""
     turn_id: int | None = None
     task_id: int | None = None
@@ -836,6 +850,8 @@ class ContextRecord(_RowModel):
 
 
 class RunRecord(_RowModel):
+    """Run identity, duration, stop reason and root result metadata."""
+
     run_id: str = ""
     workflow_name: str = ""
     started_at_utc: str = ""
@@ -848,6 +864,8 @@ class RunRecord(_RowModel):
 
 
 class ModelAttemptRecord(_RowModel):
+    """One model-tier attempt and its token usage."""
+
     run_id: str = ""
     turn_id: int | None = None
     task_id: int | None = None
@@ -870,6 +888,8 @@ class ModelAttemptRecord(_RowModel):
 
 
 class AgentRecord(_RowModel):
+    """Static identity data for one registered agent."""
+
     agent_id: str = ""
     role: str = ""
     team: str = ""

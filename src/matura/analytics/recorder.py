@@ -104,6 +104,8 @@ class MessageLike(Protocol):
 
 
 class TurnContext(TypedDict, total=False):
+    """Active turn metadata carried between capability hooks."""
+
     turn_id: int
     task_id: int | None
     agent_id: str | None
@@ -114,6 +116,8 @@ class TurnContext(TypedDict, total=False):
 
 
 class EventContext(TypedDict):
+    """Resolved identity fields attached to one event."""
+
     turn_id: int | None
     task_id: int | None
     agent_id: str | None
@@ -122,6 +126,8 @@ class EventContext(TypedDict):
 
 
 class ToolContext(TypedDict, total=False):
+    """In-flight metadata for the currently executing tool call."""
+
     tool_call_id: str
     tool_name: str
     turn_id: int | None
@@ -235,6 +241,7 @@ class AnalyticsRecorder:
         include_events: bool | None = None,
         auto_export: bool = True,
     ) -> None:
+        """Create a recorder and load analytics defaults from settings."""
         self.enabled: bool = (
             settings.ANALYTICS_ENABLED if enabled is None else bool(enabled)
         )
@@ -291,6 +298,7 @@ class AnalyticsRecorder:
         return logger
 
     def latest_tool_args_hash(self, tool_call_id: str) -> str:
+        """Find the most recent argument hash for a tool-call ID."""
         for event in reversed(self.events):
             if event.payload.get("tool_call_id") == tool_call_id and event.payload.get(
                 "args_hash"
@@ -300,6 +308,7 @@ class AnalyticsRecorder:
 
     @property
     def active_turn_id(self) -> int | None:
+        """Return the ID of the turn currently attached to this recorder."""
         return (
             None
             if self.active_turn is None
@@ -308,6 +317,7 @@ class AnalyticsRecorder:
 
     @property
     def active_tool_call_id(self) -> str | None:
+        """Return the top tool-call ID on the instrumentation stack."""
         if not self._tool_context_stack:
             return None
         return str(self._tool_context_stack[-1].get("tool_call_id") or "")
@@ -342,6 +352,7 @@ class AnalyticsRecorder:
         return record
 
     def _agent_identity(self, agent_id: str | None) -> tuple[str, str]:
+        """Return an agent's role and team from the registered identity."""
         if agent_id is None:
             return "", ""
         agent = self.agents.get(agent_id)
@@ -357,6 +368,7 @@ class AnalyticsRecorder:
         role: str | None = None,
         team: str | None = None,
     ) -> EventContext:
+        """Merge explicit event context with the active turn fallback."""
         active: TurnContext = self.active_turn or {}
         resolved_turn_id = (
             active.get("turn_id") if isinstance(turn_id, _UnsetType) else turn_id
@@ -417,6 +429,7 @@ class AnalyticsRecorder:
     def set_active_model(
         self, model_name: str | None, model_attempt: int | None = None
     ) -> None:
+        """Update the model name and attempt stored on the active turn."""
         if self.active_turn is not None:
             self.active_turn["model_name"] = model_name or ""
             self.active_turn["model_attempt"] = model_attempt
@@ -432,6 +445,7 @@ class AnalyticsRecorder:
         model_name: str | None = None,
         request_step: int | None = None,
     ) -> ToolContext:
+        """Push tool identity and context onto the instrumentation stacks."""
         context = self._resolve_context(
             turn_id=turn_id, task_id=task_id, agent_id=agent_id
         )
@@ -451,6 +465,7 @@ class AnalyticsRecorder:
         return entry
 
     def get_tool_context(self, tool_call_id: str | None) -> ToolContext | None:
+        """Return in-flight metadata for a tool call."""
         if tool_call_id is None:
             return self._tool_context_stack[-1] if self._tool_context_stack else None
         return self._tool_context_by_id.get(tool_call_id)
@@ -464,6 +479,7 @@ class AnalyticsRecorder:
             context["guardrail_recorded"] = True
 
     def end_tool_context(self, tool_call_id: str | None = None) -> None:
+        """Pop a tool call from the instrumentation stacks."""
         if not self._tool_context_stack:
             return
         if tool_call_id is None:
@@ -494,9 +510,9 @@ class AnalyticsRecorder:
 
         if not self.enabled:
             return None
+        # Analytics must never abort workflow code, so every failure is swallowed
         try:
-            # Preserve the original `payload=` keyword while keeping a distinct
-            # name internally for type-safe event-field forwarding.
+            # Keep the historical `payload=` keyword separate from forwarded fields
             legacy_payload = fields.pop("payload", None)
             if event_payload is None and isinstance(legacy_payload, dict):
                 event_payload = {
@@ -539,6 +555,7 @@ class AnalyticsRecorder:
         run_id: str | None = None,
         **kwargs: object,
     ) -> str:
+        """Start a run once and record its initial configuration."""
         if not self.enabled:
             return self.run_id
         if self.run_record is not None:
@@ -573,6 +590,7 @@ class AnalyticsRecorder:
         max_events_reached: bool = False,
         **kwargs: object,
     ) -> RunRecord:
+        """Finalise run-level status, duration and stop reason."""
         if self.run_record is None:
             _ = self.start_run()
         if not self.enabled:
@@ -601,6 +619,7 @@ class AnalyticsRecorder:
         return self.run_record
 
     def record_run_error(self, error: BaseException | str) -> None:
+        """Record an exception that aborted an orchestration run."""
         if not self.enabled:
             return
         error_type = (
@@ -632,6 +651,7 @@ class AnalyticsRecorder:
         event_payload: AnalyticsPayload | None = None,
         **extra: object,
     ) -> int:
+        """Start a turn and make it the active analytics context"""
         if not self.enabled:
             return 0
         if self.run_record is None:
@@ -689,6 +709,7 @@ class AnalyticsRecorder:
         complete_task_called: bool = False,
         **extra: object,
     ) -> None:
+        """Close a turn and record its outcome and context totals"""
         if not self.enabled:
             return
         if turn_id is None:
@@ -749,6 +770,7 @@ class AnalyticsRecorder:
         task_status_before: str = "",
         event_payload: AnalyticsPayload | None = None,
     ) -> Generator[int]:
+        """Context manager that starts and finishes an analytics turn"""
         turn_id = self.start_turn(
             task_id=task_id,
             agent_id=agent_id,
@@ -792,12 +814,14 @@ class AnalyticsRecorder:
         started_at_utc: str | None = None,
         **extra: object,
     ) -> str:
+        """Open a model-request record"""
         request_id = request_id or uuid.uuid4().hex
         if not self.enabled:
             return request_id
         context = self._resolve_context(
             turn_id=turn_id, task_id=task_id, agent_id=agent_id, role=role, team=team
         )
+        # A request row is started here and completed when the model returns
         started = started_at_utc or utc_now_iso()
         request_index = self._next_request_number(context["turn_id"])
         _ = self.record_event(
@@ -842,6 +866,7 @@ class AnalyticsRecorder:
         context_char_count: int | None = None,
         **extra: object,
     ) -> None:
+        """Close a model-request record with its response metadata"""
         if not self.enabled:
             return
         finished = finished_at_utc or utc_now_iso()
@@ -857,6 +882,7 @@ class AnalyticsRecorder:
             ),
             None,
         )
+        # Recover the start timestamp and usage fields from the matching start event
         started = start_event.payload.get("started_at_utc") if start_event else finished
         if response is not None:
             model_name = model_name or _optional_str(_get(response, "model_name"))
@@ -904,7 +930,7 @@ class AnalyticsRecorder:
             "context_char_count": int(context_char_count or 0),
             **extra,
         }
-        # Role/team and request sequence come from the matching start event.
+        # Role/team and request sequence come from the matching start event
         if start_event is not None:
             _ = payload.setdefault(
                 "request_index_in_turn",
@@ -1056,6 +1082,7 @@ class AnalyticsRecorder:
         agent_id: str | None | _UnsetType = _UNSET,
         **extra: object,
     ) -> None:
+        """Record one complete model-tier attempt"""
         if not self.enabled:
             return
         context = self._resolve_context(
@@ -1092,6 +1119,7 @@ class AnalyticsRecorder:
     # Tools
     # ------------------------------------------------------------------
     def _tool_attempt_index(self, turn_id: int | None, tool_name: str) -> int:
+        """Allocate the next attempt number for a tool within a turn."""
         key = (turn_id, tool_name)
         current = self._tool_attempt_indices.get(key, 0) + 1
         self._tool_attempt_indices[key] = current
@@ -1120,9 +1148,11 @@ class AnalyticsRecorder:
         started_at_utc: str | None = None,
         **extra: object,
     ) -> str:
+        """Open a tool-attempt record"""
         tool_call_id = tool_call_id or uuid.uuid4().hex
         if not self.enabled:
             return tool_call_id
+        # Tool attempts are paired by ID so retries remain separate rows
         context = self._resolve_context(
             turn_id=turn_id, task_id=task_id, agent_id=agent_id, role=role, team=team
         )
@@ -1180,6 +1210,7 @@ class AnalyticsRecorder:
         duration_ms_value: float | None = None,
         **extra: object,
     ) -> None:
+        """Close a tool-attempt record with success or failure data"""
         if not self.enabled:
             return
         finished = finished_at_utc or utc_now_iso()
@@ -1294,6 +1325,7 @@ class AnalyticsRecorder:
         tool_call_id = tool_call_id or uuid.uuid4().hex
         if not self.enabled:
             return tool_call_id
+        # Build a complete attempt row when the normal tool hooks are bypassed
         context = self._resolve_context(
             turn_id=turn_id, task_id=task_id, agent_id=agent_id, role=role, team=team
         )
@@ -1388,6 +1420,7 @@ class AnalyticsRecorder:
         agent_id: str | None | _UnsetType = _UNSET,
         **extra: object,
     ) -> GuardrailRecord:
+        """Record one guardrail warning, rejection or escalation"""
         record = GuardrailRecord(
             guardrail_type=guardrail_type,
             severity=severity,
@@ -1458,6 +1491,7 @@ class AnalyticsRecorder:
         thread_id: int | None = None,
         **extra: object,
     ) -> None:
+        """Record task creation and its tree metadata"""
         if not self.enabled:
             return
         task_id = (
@@ -1500,6 +1534,7 @@ class AnalyticsRecorder:
         parent_notified: bool = False,
         **extra: object,
     ) -> None:
+        """Record terminal task status and result length"""
         if not self.enabled:
             return
         task_id = (
@@ -1543,6 +1578,7 @@ class AnalyticsRecorder:
         timestamp_utc: str | None = None,
         **extra: object,
     ) -> None:
+        """Record one email-like message and its thread metadata"""
         if message is not None:
             sender_id = sender_id or (message.sender_id or "")
             recipient_id = recipient_id or message.recipient_id
@@ -1597,6 +1633,7 @@ class AnalyticsRecorder:
         linked_task_ids: Iterable[int] | str | None = None,
         **extra: object,
     ) -> None:
+        """Record the participants and links of a new thread"""
         if not self.enabled or thread_id in self._threads_created:
             return
         self._threads_created.add(thread_id)
@@ -1631,6 +1668,7 @@ class AnalyticsRecorder:
         agent_id: str | None | _UnsetType = _UNSET,
         **extra: object,
     ) -> None:
+        """Record a context load, unload or compaction operation"""
         if not self.enabled:
             return
         context = self._resolve_context(
@@ -1674,7 +1712,7 @@ class AnalyticsRecorder:
         target = destination or output_dir or run_dir
         if not self.enabled:
             return Path(target or self.output_dir)
-        # Import lazily to keep recorder and exporter importable independently.
+        # Lazy import keeps the recorder importable without the exporter
         from matura.analytics.csv_export import CsvExporter
 
         exporter = CsvExporter()
@@ -1687,8 +1725,7 @@ class AnalyticsRecorder:
 
         return self._export_path
 
-    # Read-only derived views. The event stream remains canonical; these
-    # properties are convenient and always reflect the latest events.
+    # Read-only derived views always reflect the canonical event stream
     def _aggregate(self) -> AnalyticsAggregator:
         from matura.analytics.aggregation import AnalyticsAggregator
 
@@ -1696,50 +1733,62 @@ class AnalyticsRecorder:
 
     @property
     def requests(self) -> list[AnalyticsRow]:
+        """Return projected request rows from the current event stream"""
         return self._aggregate().request_rows()
 
     @property
     def request_records(self) -> list[AnalyticsRow]:
+        """Alias for `requests`"""
         return self.requests
 
     @property
     def tool_calls(self) -> list[AnalyticsRow]:
+        """Return projected tool-call rows from the event stream"""
         return self._aggregate().tool_call_rows()
 
     @property
     def tool_call_records(self) -> list[AnalyticsRow]:
+        """Alias for `tool_calls`"""
         return self.tool_calls
 
     @property
     def guardrail_events(self) -> list[AnalyticsRow]:
+        """Return projected guardrail rows from the event stream"""
         return self._aggregate().guardrail_rows()
 
     @property
     def guardrail_records(self) -> list[AnalyticsRow]:
+        """Alias for `guardrail_events`"""
         return self.guardrail_events
 
     @property
     def turns(self) -> list[AnalyticsRow]:
+        """Return projected turn rows from the event stream"""
         return self._aggregate().turn_rows()
 
     @property
     def tasks(self) -> list[AnalyticsRow]:
+        """Return projected task rows from the event stream"""
         return self._aggregate().task_rows()
 
     @property
     def tasks_rows(self) -> list[AnalyticsRow]:
+        """Alias for `tasks`"""
         return self.tasks
 
     @property
     def messages(self) -> list[AnalyticsRow]:
+        """Return projected message rows from the event stream"""
         return self._aggregate().message_rows()
 
     @property
     def threads(self) -> list[AnalyticsRow]:
+        """Return projected thread rows from the event stream"""
         return self._aggregate().thread_rows()
 
     @property
     def context_rows(self) -> list[AnalyticsRow]:
+        """Return projected context-operation rows from the event stream"""
         return self._aggregate().context_rows()
 
     @classmethod
@@ -1755,6 +1804,18 @@ class AnalyticsRecorder:
         include_events: bool | None = None,
         auto_export: bool = True,
     ) -> AnalyticsRecorder:
+        """Return projected context-operation rows from the event stream"""
+        """Return projected thread rows from the event stream"""
+        """Return projected message rows from the event stream"""
+        """Alias for `tasks`"""
+        """Return projected task rows from the event stream"""
+        """Return projected turn rows from the event stream"""
+        """Alias for `guardrail_events`"""
+        """Return projected guardrail rows from the event stream"""
+        """Alias for `tool_calls`"""
+        """Return projected tool-call rows from the event stream"""
+        """Alias for `requests` used by external reporting code"""
+        """Return projected request rows from the current event stream"""
         """Create a recorder using the application's analytics settings."""
 
         return cls(
@@ -1779,6 +1840,7 @@ class AnalyticsRecorder:
         output_dir: str | Path | None = None,
         **kwargs: object,
     ) -> Path:
+        """Finalise the run and write all analytics output files"""
         _ = self.finish_run(
             root_task_status=root_task_status,
             root_result_length=root_result_length,
@@ -1790,7 +1852,7 @@ class AnalyticsRecorder:
 
 
 def util_now_fallback(reference: str | None) -> str:
-    """Return a start timestamp for a one-shot record with no explicit start."""
+    """Return an explicit timestamp or the current UTC time."""
 
     return reference or utc_now_iso()
 

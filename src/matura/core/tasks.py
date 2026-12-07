@@ -1,10 +1,12 @@
+"""Task records, statuses and queue events used by the orchestrator."""
+
 from enum import Enum
 
 from pydantic import BaseModel
 
 
 class TaskStatus(Enum):
-    """The different statuses a task can have at any point in time."""
+    """Lifecycle states of a task in the orchestrator queue."""
 
     PENDING = "pending"
     IN_PROGRESS = "in_progress"
@@ -13,7 +15,7 @@ class TaskStatus(Enum):
 
 
 class TaskExecutionReason(Enum):
-    """Reasons for the task execution"""
+    """Reason a task is being run again."""
 
     NEW_TASK = "new_task"
     CHILD_DONE = "child_done"
@@ -21,20 +23,20 @@ class TaskExecutionReason(Enum):
 
 
 class Task(BaseModel):
-    """Basic unit of work."""
+    """One unit of delegated work and its deterministic execution state."""
 
     id: int
-    parent_id: int | None  # Who assigned the task
-    assignee_id: str  # Who the task was assigned to
+    parent_id: int | None  # Assigning task, or None for the root task
+    assignee_id: str  # Agent responsible for the task
     description: str
-    depth: int  # How much this task has been delegated
+    depth: int  # Number of delegation hops from the root
     status: TaskStatus = TaskStatus.PENDING
-    thread_id: int | None = None  # Which conversation thread the task resulted frmo
+    thread_id: int | None = None  # Conversation that supplies this turn's history
     result: str | None = None
 
 
 class TaskExecutionEvent(BaseModel):
-    """Specify which task should be executed next and the reason for it."""
+    """Queue entry that schedules one turn for a task."""
 
     task_id: int
     reason: TaskExecutionReason

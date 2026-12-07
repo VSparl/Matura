@@ -70,7 +70,9 @@ class OrchestratorLike(Protocol):
 
     def create_task(
         self, parent_id: int | None, assignee_id: str, description: str
-    ) -> Task: ...
+    ) -> Task:
+        """Create and enqueue a delegated task."""
+        ...
 
 
 # ===========
@@ -82,14 +84,13 @@ CUSTOM_REQUEST_HEADERS: dict[str, str] = {"x-litellm-session-id": str(uuid.uuid4
 def get_system_prompt(
     prompt: str | os.PathLike[str], jinja_args: dict[str, str]
 ) -> str:
-    """Load the system prompt as a Jinja template.
+    """Load a prompt string or prompt file and render it as a Jinja template.
 
-    `prompt` may be a string containing the template itself or a path to a template file.
-        symlinks will be respected when searching for the file.
+    `prompt` may contain the template itself or a path relative to
+    `SYSTEM_PROMPT_BASE`. Symlinks are followed when resolving the file.
 
-    `jinja_args` is the dictionary mapping the keys in the template to their values.
-        Undefined keys in the template are resolved to empty strings, unused keys
-        in the dictionary are ignored.
+    `jinja_args` maps template keys to values. Undefined keys render as empty
+    strings, and unused keys in the mapping are ignored.
     """
     # Default system prompt
     default_prompt: str = "You are a helpful assistant."
@@ -119,9 +120,7 @@ def get_system_prompt(
 
 
 def register_tools(instance: Algonaut) -> None:
-    """Scan an Algonaut instance for functions marked as tools and attach
-    them to its pydantic-ai agent.
-    """  # AI was used to implement the tool guard decorator
+    """Register every method marked with `@mark_as_tool` on the agent."""  # AI-assisted
     algonaut = instance.querier
     if not algonaut:
         raise ValueError("Algonaut instance must have a 'querier' attribute.")
@@ -139,8 +138,7 @@ def register_tools(instance: Algonaut) -> None:
 
 
 def mark_as_tool(func: Callable[P, R]) -> Callable[P, R]:
-    """Decorator that marks a function as a tool to be registered to the `Algonaut`
-    instance upon initialisation."""
+    """Mark a method for registration as an agent tool on initialisation."""
     setattr(func, "_is_tool", True)  # Mark function using attribute
     logger.debug("%s was marked as an agent tool", getattr(func, "__name__", repr(func)))
     return func
@@ -150,13 +148,11 @@ def mark_as_tool(func: Callable[P, R]) -> Callable[P, R]:
 # | Algonaut |
 # ============
 class Algonaut:
-    """The Algonaut, the core agent of the system.
+    """A role-specific agent backed by Pydantic AI.
 
-    This class initialises Pydantic AI's `Agent` class and keeps track of things
-    like which model to use, or history management.
-
-    Additional arguments besides the AlgonautSettings will be passed to
-    `pydantic_ai.Agent()` directly.
+    The wrapper owns model escalation, rolling conversation context, task-tool
+    registration and analytics integration. Extra keyword arguments are passed
+    through to `pydantic_ai.Agent`.
     """
 
     # Cache models and provider at class level so they don't recreate connections
@@ -172,6 +168,7 @@ class Algonaut:
         settings: AlgonautSettings,
         **kwargs: object,
     ) -> None:
+        """Create one agent and register its built-in tools."""
         # Communication
         self.role: str = role
         self.team: str = team
@@ -181,8 +178,7 @@ class Algonaut:
         self.current_context: list[ModelMessage] = []
         self._registry: Registry = Registry(self)
 
-        # Analytics is opt-in via dependency injection. The same recorder is
-        # shared by every agent and the orchestrator for one workflow run.
+        # One injected recorder is shared by every agent and the orchestrator
         recorder_candidate = (
             kwargs.pop("recorder", None)
             or kwargs.pop("analytics_recorder", None)
@@ -274,7 +270,7 @@ class Algonaut:
 
     @classmethod
     def _get_chat_model(cls, model_name: str) -> OpenAIChatModel:
-        """Get the OpenAIChatModel associated with the model name string"""
+        """Return a cached chat model for a LiteLLM model alias."""
         if model_name not in cls._models:
             logger.debug("Initialising chat model [%s]", model_name)
             cls._models[model_name] = OpenAIChatModel(
@@ -286,7 +282,7 @@ class Algonaut:
 
     @classmethod
     def _get_provider(cls) -> LiteLLMProvider:
-        """Lazily load provider so Pydantic has time to resolve env vars"""
+        """Lazily create the shared LiteLLM provider after settings load."""
         if cls._provider is None:
             http_client: AsyncClient = AsyncClient(headers=CUSTOM_REQUEST_HEADERS)
             logger.info(
@@ -314,15 +310,13 @@ class Algonaut:
         message_history: Sequence[ModelMessage] | None = None,
         **kwargs: object,
     ) -> AgentRunResult[object] | None:
-        """Run the prompt, escalating to more advanced models if necessary.
+        """Run one prompt, escalating through the configured model tiers.
 
-        reset_after_escalation: bool (default=False) - Whether the model tier should be
-            reset to the lowest tier after a successful response
-
-        Analytics is observational only: recording failures are logged and never
-        alter model escalation, retries, message history or return values.
+        `reset_after_escalation` resets the tier to the cheapest model after a
+        successful response. Analytics is observational only: recorder failures
+        never change escalation, retries, message history or return values.
         """
-        # Inject message history, but make it overwriteable.
+        # Use the supplied task history or fall back to the agent's rolling context
         history = list(self.current_context if message_history is None else message_history)
         kwargs["message_history"] = self.ensure_system_prompt(history)
         # Inject usage limits
@@ -333,8 +327,7 @@ class Algonaut:
         direct_result: AgentRunResult[object] | None = None
         direct_error: BaseException | None = None
         try:
-            # Direct agent runs bypass the orchestrator. Lazily create a
-            # standalone run/turn so they still produce useful analytics.
+            # Create a standalone analytics turn for direct agent runs
             if analytics is not None and analytics.enabled:
                 try:
                     if analytics.run_record is None:
@@ -365,10 +358,10 @@ class Algonaut:
                     logger.exception("Failed to create direct-run analytics context")
 
             for i in range(self.model_index, len(self.settings.model_names)):
-                # If we've reached another loop, bump the model skill level
+                # Advance to the next model tier on every escalation attempt
                 self.model_index = i
 
-                # Loop protection -> every attempt (meaning also every model tier) starts with a clean slate
+                # Each model tier gets an independent tool-loop budget
                 self._reset_loop_protection()
 
                 # Fresh usage for keeping track of request limits
@@ -413,6 +406,7 @@ class Algonaut:
 
                 except UnexpectedModelBehavior as error:
                     direct_error = error
+                    # Pydantic AI exhausted retries, so escalate to the next tier
                     logger.warning("Model [%s] failed. Escalating...", self.current_model_string)
                     if analytics is not None and analytics.enabled:
                         try:
@@ -477,7 +471,7 @@ class Algonaut:
                     self.usage += this_run_usage
 
         except UnexpectedModelBehavior:
-            # The escalation guardrail was already recorded for each attempt.
+            # The escalation guardrail was already recorded for each attempt
             raise
         except BaseException as error:
             direct_error = error
@@ -563,40 +557,29 @@ class Algonaut:
         return result
 
     def _reset_loop_protection(self) -> None:
-        """Reset the per-run loop-protection counters.
-
-        Called at the start of every `run_sync` attempt so that each model tier
-        gets its own budget instead of inheriting the previous attempt's counts.
-        """  # This function was written by AI.
+        """Reset loop-protection counters before a model-tier attempt."""  # This function was written by AI
         self.tool_totals.clear()
         self._tool_streaks.clear()
         self._last_tool_key = None
         self.run_tool_calls = 0
 
     def guard_tool(self, func: Callable[P, R]) -> Callable[P, R]:
-        """Wrap a tool function with a repeated-identical-call circuit breaker.
+        """Reject repeated identical tool calls with a recoverable guardrail.
 
-        The wrapper counts how often a tool is called with identical arguments
-        in one run and raises a `ModelRetry` once the limit set in
-        `AlgonautSettings` is exceeded. The `ModelRetry` re-prompts the model to
-        change its approach. If the model keeps looping, pydantic-ai's retry
-        budget (`retries=3` in `register_tools`) is exhausted, which surfaces as
-        `UnexpectedModelBehavior` and triggers the normal model escalation in
-        `run_sync`.
-
-        `functools.wraps` makes the wrapper transparent: pydantic-ai builds the
-        tool schema via `inspect.signature`, which follows the `__wrapped__`
-        attribute, so tool name, docstring and parameters of the original
-        function remain unchanged.
-        """  # This function was written by AI and modified by a human.
+        The wrapper counts calls by canonical arguments and raises a
+        `ModelRetry` when the streak, total or overall budget limit is reached.
+        Pydantic AI's retry budget eventually turns a persistent loop into
+        `UnexpectedModelBehavior`, which triggers model escalation in `run_sync`.
+        `functools.wraps` keeps the original schema and docstring visible.
+        """  # This function was written by AI and modified by a human
         signature: inspect.Signature = inspect.signature(func)
 
         @functools.wraps(func)
         def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
+            """Check loop limits and record guardrails around one tool call."""
             analytics = self.analytics_recorder
 
-            # Canonicalise the call into a (parameter name -> value) mapping so that
-            # positional and keyword invocations of the same call produce the same key.
+            # Canonicalise positional and keyword calls into the same loop key
             try:
                 bound: inspect.BoundArguments = signature.bind(*args, **kwargs)
                 bound.apply_defaults()
@@ -609,8 +592,7 @@ class Algonaut:
             args_text = normalise_tool_args(bound_arguments)
             args_hash = sha256_text(args_text)
 
-            # When a capability is already wrapping this execution, it owns the
-            # tool-call row. Direct calls to a guarded tool still get one.
+            # Only create a direct analytics row when no capability owns the call
             direct_tool_call_id: str | None = None
             if (
                 analytics is not None
@@ -636,6 +618,7 @@ class Algonaut:
                 observed: int | float | None,
                 attempt: int | None = None,
             ) -> None:
+                """Record a limit violation and raise a recoverable retry."""
                 violation = GuardrailViolation(
                     message,
                     guardrail_type=guardrail_type,
@@ -675,8 +658,7 @@ class Algonaut:
                         logger.exception("Failed to record guardrail analytics")
                 raise violation
 
-            # Hard budget over all calls regardless of arguments: catches runaway
-            # loops that never repeat an identical call.
+            # The hard budget catches runaway loops with ever-changing calls
             self.run_tool_calls += 1
             if (
                 self.settings.tool_call_budget
@@ -692,10 +674,7 @@ class Algonaut:
                     attempt=self.run_tool_calls,
                 )
 
-            # Streak = identical calls back to back -> catches the loop of one
-            # tool call repeated over and over (even if the tool call is valid).
-            # Total = identical calls with any spacing -> catches alternating
-            # ping-pong patterns.
+            # Streak catches back-to-back loops; total catches spaced ping-pong
 
             # Save state for next tool call
             total: int = self.tool_totals.get(key, 0) + 1
@@ -776,10 +755,10 @@ class Algonaut:
     # ===============
     @mark_as_tool
     def index_algonauts(self, all: bool = False) -> str:
-        """Show the Algonauts you can communicate with, displaying their ID and description.
+        """List the agents visible to this caller.
 
-        all (bool): Whether to show all algonauts, regardless of which team you're in.
-            Defaults to False.
+        `all=True` includes every registered agent instead of applying the team
+        and team-lead visibility rules.
         """
         logger.info(
             "TOOL: %s requested index %s",
@@ -795,7 +774,7 @@ class Algonaut:
 
     @mark_as_tool
     def send_mail(self, message: Message) -> str:
-        """Send a message to the recipient's inbox."""
+        """Send an email-like message and return the resulting thread ID."""
         message.sender_id = self.id  # Complete the sender ID of the message
         new_thread = message.thread_id is None
         try:
@@ -866,11 +845,9 @@ class Algonaut:
 
     @mark_as_tool
     def load_thread(self, thread_id: int) -> str:
-        """Load the full thread with a certain ID into context.
+        """Append a readable thread transcript to the tool result.
 
-        The full conversation transcript is returned as this tool's result.
-
-        Use the `check_inbox` tool to see your threads and their IDs before calling this tool.
+        Use `check_inbox` first to discover thread IDs.
         """
         logger.info("TOOL: %s requested the loading of thread %s", self.id, thread_id)
         try:
@@ -888,9 +865,7 @@ class Algonaut:
                 f"{self.id} doesn't have permission to view thread {thread.id}"
             )
 
-        # Return transcript as tool result so it uses pydantic's own message loop
-        # Mutating `self.current_context` would be invisible for the current run and thus
-        #   not be included in `all_messages` after an agent run
+        # Return the transcript as a tool result so Pydantic AI owns the history update
         transcript: str = "\n\n".join(msg.to_transcript(self) for msg in thread)
         logger.debug("TOOL: Thread with id %s loaded", thread_id)
         output = (
@@ -916,7 +891,7 @@ class Algonaut:
 
     @mark_as_tool
     def unload_thread(self, thread_id: int) -> str:
-        """Remove a previously loaded thread transcript from context."""
+        """Replace a loaded thread transcript with a short context placeholder."""
         logger.info("TOOL: %s requested the unloading of thread %s", self.id, thread_id)
 
         # Replace result of `load_thread` tool so the call/result pairing remains intact
@@ -963,13 +938,10 @@ class Algonaut:
 
     @mark_as_tool
     def check_inbox(self, truncate_limit: int = 150) -> str:
-        """Check your inbox.
+        """List threads with participants, subjects and previews.
 
-        Show the subject and beginning of the most recent message in each thread.
-
-        `truncate_limit` sets how many characters will be shown in the message preview (300 by default).
-
-        Use the `load_thread` tool to load the full conversation into your context.
+        `truncate_limit` caps the latest-message preview in characters.
+        Use `load_thread` to load a complete conversation into context.
         """
         logger.info("TOOL: %s requested inbox contents", self.id)
         output: str = ""
@@ -989,14 +961,11 @@ class Algonaut:
 
     @mark_as_tool
     def delegate_task(self, assignee_id: str, description: str) -> str:
-        """Create a subtask and assign it to another Algonaut. They will receive a mail with your task description."""
+        """Create a child task, queue its turn and notify the assignee by mail."""
         if self.orchestrator is None or self.current_task_id is None:
             return "Cannot delegate outside of an active run."
 
-        # The loop protection segment was written by an AI.
-        # Loop protection -> reject delegations that duplicate an existing task (same
-        # assignee and description), otherwise the model can burn the orchestrator's
-        # event budget with delegate -> complete -> re-delegate ping-pong.
+        # Reject duplicate work so delegate/complete cycles cannot burn the event budget
         analytics = self.analytics_recorder
         analytics_enabled = analytics is not None and getattr(
             analytics, "enabled", False
@@ -1059,7 +1028,7 @@ class Algonaut:
                 event_recorded=analytics_enabled,
             ) from e
 
-        # Reuse your existing inbox/thread machinery for the child's context.
+        # Send the child description through the existing thread machinery
         message = Message(
             recipient_id=assignee_id,
             subject=f"Task #{child.id}",
@@ -1072,11 +1041,10 @@ class Algonaut:
         return f"Delegated task #{child.id} to {assignee_id}."
 
     def complete_task(self, summary: str) -> str:
-        """Mark the current task as done and report to the parent task.
+        """Mark the current task done and notify its parent through mail.
 
-        Use the summary to briefly describe what was solved in this task,
-            what considerations arise and any other information you deem
-            useful. Be sure to keep your description short.
+        The summary should briefly state what was solved, which considerations
+        mattered and anything the parent needs to continue.
         """
         if self.orchestrator is None or self.current_task_id is None:
             # Don't directly prompt a retry since it would be useless
@@ -1089,8 +1057,7 @@ class Algonaut:
         analytics = self.analytics_recorder
         if analytics is not None and analytics.enabled:
             try:
-                # Output tools deliberately bypass pydantic-ai's normal tool
-                # hooks, so this explicit row is the source for complete_task.
+                # Output tools bypass normal hooks, so record complete_task explicitly
                 _ = analytics.record_tool_call(
                     "complete_task",
                     success=True,
@@ -1121,7 +1088,7 @@ class Algonaut:
 
     @mark_as_tool
     def environment_information(self) -> str:
-        """Receive information about your environment such as the current date & time"""
+        """Return the current local date, time and weekday."""
         current_datetime: datetime = datetime.now()
         response: str = f"""
         current date & time: {current_datetime.isoformat()}
@@ -1133,28 +1100,27 @@ class Algonaut:
 
 
 class AlgonautSettings(BaseModel):
-    """The settings to define an Algonaut instance.
+    """Configuration for one Algonaut instance.
 
-    Algonauts are the core unit of the system, using a tiered system of multiple models
-    for tool use.
+    `model_names` is ordered from weakest to strongest. The tool limits protect
+    one model-tier attempt from repeated or runaway tool calls.
     """
 
     # Allow arbitrary types so Pydantic doesn't check the stuff inside `ModelSettings`
     model_config: ClassVar[ConfigDict] = ConfigDict(arbitrary_types_allowed=True)
 
     model_names: list[str] = Field(min_length=1)
-    """LLMs to use (from weak to strong), as they are named in LiteLLM"""
+    """Model aliases ordered from weakest to strongest."""
 
     system_prompt: str | os.PathLike[str]
-    """Path to system prompt or system prompt itself as a string"""
+    """Prompt file path relative to `SYSTEM_PROMPT_BASE`, or prompt text."""
     jinja_args: dict[str, str] = {}
-    """Dictionary for Jinja template variables"""
+    """Template variables passed to the system prompt."""
 
     # Pass any required settings on to the `Agent` instance
     llm_settings: ModelSettings = ModelSettings()
 
-    # The loop protection attributes were added by an AI.
-    # Loop protection (see `Algonaut._guard_tool`)
+    # Loop-protection settings enforced by `Algonaut.guard_tool`
     tool_streak_limit: int = 3
     """Maximum number of identical *consecutive* tool calls before a `ModelRetry` is
         raised. Catches the pathological back-to-back repetition of a single tool call.
@@ -1175,15 +1141,14 @@ class AlgonautSettings(BaseModel):
 # | Communication |
 # =================
 class Registry:
-    """A simple registry of all algonauts."""
+    """Process-wide collection of constructed agents."""
 
     # All instances share the same internal registry
     registry: list[Algonaut] = []
 
     @classmethod
     def algonaut_by_id(cls, id: str) -> Algonaut:
-        """Return the Algonaut instance based in its ID, regardless of whether the
-        querier has access to that agent or not."""
+        """Return an agent by ID without applying visibility rules."""
         instance: Algonaut | None = next(
             (a for a in Registry.registry if a.id == id), None
         )
@@ -1192,12 +1157,13 @@ class Registry:
         return instance
 
     def __init__(self, caller: Algonaut) -> None:
+        """Attach a registry view to an agent and register that agent globally."""
         self.querier: Algonaut = caller
         self.registry.append(self.querier)
         logger.debug("Added Algonaut %s to registry", self.querier.id)
 
     def get_instance(self, id: str) -> Algonaut:
-        """Return the Algonaut instance associated with an ID."""
+        """Return an agent by ID from the visible registry."""
         available: list[Algonaut] = self.get_available(all=True)
         algonaut = next((a for a in available if a.id == id), None)
         if algonaut:
@@ -1208,16 +1174,15 @@ class Registry:
         raise ValueError("The provided ID could not be found in the registry.")
 
     def get_available(self, all: bool = False) -> list[Algonaut]:
-        """Show all recipients that can be reached from the querying agent.
+        """Return agents visible to the caller under team and lead rules.
 
-        all (bool): whether to show all registered algonauts, regardless of which team
-            the querier is in. Defaults to False.
+        `all=True` bypasses those rules and returns every other registered agent.
         """
+        # Leads can see other leads; everyone can see their own team
         available: list[Algonaut] = [
             a
-            for a in self.registry  # Check all agents in registry
-            if not a.id == self.querier.id  # Don't contact self
-            #           (         same team        ) or (            both agents are team leads          )
+            for a in self.registry
+            if not a.id == self.querier.id
             and (all or (a.team == self.querier.team or (self.querier.role == "lead" and a.role == "lead")))
         ]
 
@@ -1225,19 +1190,19 @@ class Registry:
 
 
 class Inbox:
+    """Participant-scoped view over the process-wide thread store."""
+
     all_threads: dict[int, Thread] = {}  # Shared thread list, searchable by ID
 
     def __init__(self, caller: Algonaut) -> None:
+        """Create an inbox view for one agent."""
         self.querier: Algonaut = caller
 
     def get_thread(self, thread_id: int) -> Thread:
-        """Look up the thread based on its ID in the registry.
-
-        Raises a `ThreadNotFoundError` if the thread ID is not valid.
-        """
+        """Return a shared thread by ID or raise `ThreadNotFoundError`."""
         thread: Thread | None = Inbox.all_threads.get(thread_id, None)
         if thread:
-            logger.debug("Thread lookup succeded for thread ID %s", thread_id)
+            logger.debug("Thread lookup succeeded for thread ID %s", thread_id)
             return thread
 
         logger.error(
@@ -1248,8 +1213,7 @@ class Inbox:
         raise ThreadNotFoundError(f'Thread with ID "{thread_id}" not found')
 
     def add_message(self, message: Message) -> None:
-        """Add a message to the correct thread in the inbox. If no thread ID is specified in the message,
-        create a new thread."""
+        """Append a message to its thread, creating a thread when needed."""
         if message.thread_id is None:
             # No thread specified -> open a new one
             new_thread: Thread = Thread([message])
@@ -1283,9 +1247,12 @@ class Inbox:
 
 
 class Thread:
+    """Ordered messages shared by the participants of one conversation."""
+
     next_thread_id: int = 0  # Make IDs increment across all `Thread` instances
 
     def __init__(self, messages: list[Message]) -> None:
+        """Create a thread and assign a stable ID to every message."""
         if not messages:
             raise ValueError("A new thread must have at least one message")
 
@@ -1320,23 +1287,19 @@ class Thread:
         return msg in self.messages
 
     def append(self, message: Message) -> None:
+        """Append a message after enforcing one-thread ownership."""
         if message.thread_id not in (None, self.id):
             raise ValueError(f"Message already belongs to thread {message.thread_id}, not {self.id}")
         message.thread_id = self.id
         self.messages.append(message)
 
     def is_participant(self, algonaut: Algonaut) -> bool:
-        """Determines whether an algonaut is a participant of this thread."""
+        """Return whether an agent sent or received a message in this thread."""
         return any(algonaut.id in (msg.sender_id, msg.recipient_id) for msg in self)
 
 
 class Message(BaseModel):
-    """A simple message.
-
-    The message is attached to the correct thread based on its title.
-    To create a new thread, make a message with a new title. If the title already
-    exists, the message will be appended to the corresponding thread.
-    """
+    """One email-like message in the shared communication layer."""
 
     # Filled in by agent
     recipient_id: str = Field(description="The ID of the message receiver. Format is role@team")
@@ -1352,13 +1315,10 @@ class Message(BaseModel):
     timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
     def to_model_message(self, viewer: Algonaut) -> ModelMessage:
-        """Converts custom `Message` class instances to Pydantic AI-compatible `ModelMessage`s.
+        """Convert this message to a Pydantic AI model message.
 
-        `viewer` is used to determine which messages were sent and which were received by the agent.
-
-        No `conversation_id` is set on the returned message: pydantic-ai inherits a
-        run's `conversation_id` from the message history, so stamping the thread ID
-        here would make every message of a run seeded with this history carry it.
+        `viewer` determines whether the message is rendered as sent or received.
+        The thread ID is deliberately not stored in `conversation_id`.
         """
         if self.sender_id == viewer.id:
             # Message was sent by the viewing agent -> own response
@@ -1381,10 +1341,7 @@ class Message(BaseModel):
         )
 
     def to_transcript(self, viewer: Algonaut) -> str:
-        """Render this message as a plain-text transcript entry for `viewer`.
-
-        `viewer` determines whether the message is shown as sent or as received.
-        """
+        """Render this message as a plain-text transcript for one viewer."""
         if self.sender_id == viewer.id:
             # Message was sent by the viewing agent -> own response
             return f"[{self.timestamp.isoformat()}] You:\n{self.content}"
@@ -1397,19 +1354,19 @@ class Message(BaseModel):
 # | Custom error classes |
 # ========================
 class UnregisteredError(Exception):
-    """Raised when an Algonaut is not assigned to a registry but a registry search is attempted."""
+    """Raised when an agent ID cannot be resolved from the registry."""
 
     pass
 
 
 class ThreadNotFoundError(Exception):
-    """Raised when a requested conversation thread cannot be found for the calling Algonaut."""
+    """Raised when a requested conversation thread does not exist."""
 
     pass
 
 
 class ThreadNotAllowedError(Exception):
-    """Exception class used when the querying Algonaut doesn't have the permissions to view a thread."""
+    """Raised when an agent is not a participant in a requested thread."""
 
     pass
 
@@ -1419,7 +1376,7 @@ class ThreadNotAllowedError(Exception):
 # ===========================================
 # Adapted from https://pydantic.dev/docs/ai/core-concepts/agent/#wrapping-up-before-the-request-limit
 def requests_left(ctx: RunContext[object]) -> int | None:
-    """Calculate how many requests an agent has left in this turn. Returns `None` if the agent has no request limit."""
+    """Return requests left in the current turn, or `None` when unlimited."""
     return (
         None
         if settings.MAX_REQUESTS_PER_RUN is None
@@ -1429,7 +1386,7 @@ def requests_left(ctx: RunContext[object]) -> int | None:
 
 @dataclass
 class WrapUpNearRequestLimit(AbstractCapability[object]):
-    """Tells the model to produce its output once few requests are left."""
+    """Warn the model and restrict tools as the request limit approaches."""
 
     warn_at: int = 4
     recorder: AnalyticsRecorder | None = None
@@ -1439,6 +1396,7 @@ class WrapUpNearRequestLimit(AbstractCapability[object]):
     async def before_model_request(
         self, ctx: RunContext[object], request_context: ModelRequestContext
     ) -> ModelRequestContext:
+        """Inject a wrap-up warning when the request limit is close."""
         left = requests_left(ctx)
         if left is not None and left <= self.warn_at:
             if left > 0:
@@ -1489,6 +1447,7 @@ class WrapUpNearRequestLimit(AbstractCapability[object]):
     async def prepare_tools(
         self, ctx: RunContext[object], tool_defs: list[ToolDefinition]
     ) -> list[ToolDefinition]:
+        """Leave only the output tool when a single request remains."""
         if requests_left(ctx) == 1:
             logger.debug("Only one request left, removing tool definitions...")
             if self.recorder is not None and getattr(self.recorder, "enabled", False):
@@ -1512,6 +1471,6 @@ class WrapUpNearRequestLimit(AbstractCapability[object]):
             for tool in tool_defs:
                 if (
                     tool.name == "complete_task"
-                ):  # The agent should still be able to complete the task.
+                ):  # The agent should still be able to complete the task
                     return [tool]
         return tool_defs

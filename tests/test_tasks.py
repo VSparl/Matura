@@ -180,7 +180,7 @@ class OrchestratorTurnTests(unittest.TestCase):
         orchestrator = Orchestrator()
         task = orchestrator.create_task(None, self.coder.id, "write tests")
 
-        # Give the task a thread so we can verify it is loaded as message history.
+        # Give the task a thread so we can verify it is loaded as message history
         message = Message(
             recipient_id=self.coder.id, subject="Task #0", content="write tests"
         )
@@ -410,12 +410,12 @@ class OrchestrationFlowTests(unittest.TestCase):
 
     def test_successful_turn_does_not_auto_complete_task(self) -> None:
         # Limit the loop to a single turn: this test only observes the CEO's
-        # delegation turn and must not run the (unpatched) child agent.
+        # delegation turn and must not run the (unpatched) child agent
         orchestrator = Orchestrator(max_turns=1)
         orchestrator.init(self.ceo.id, "top task")
 
         calls: list[dict[str, object]] = []
-        # The CEO delegates, but never calls `complete_task` in this turn.
+        # The CEO delegates, but never calls `complete_task` in this turn
         ceo_turn = FakeTurn(
             self.ceo,
             calls,
@@ -425,7 +425,7 @@ class OrchestrationFlowTests(unittest.TestCase):
         with patch.object(self.ceo, "run_sync", side_effect=ceo_turn):
             _ = orchestrator.run()
 
-        # A turn that only delegates should leave the parent task unfinished.
+        # A turn that only delegates should leave the parent task unfinished
         self.assertNotEqual(orchestrator.tasks[0].status, TaskStatus.DONE)
 
     def test_max_events_stops_the_loop(self) -> None:

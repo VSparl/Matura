@@ -1,3 +1,10 @@
+"""Synchronous task orchestration for a multi-agent workflow.
+
+The orchestrator owns the task queue and drives one agent turn at a time. It
+keeps deterministic task state outside the language model and only passes the
+current task, thread history and a reason-specific prompt into an agent.
+"""
+
 from __future__ import annotations
 
 from pydantic_ai import AgentRunResult, ModelMessage
@@ -11,6 +18,7 @@ from matura.core.tasks import Task, TaskExecutionEvent, TaskExecutionReason, Tas
 
 
 def _context_char_count(messages: list[ModelMessage] | None) -> int:
+    """Count text characters in a model message list for analytics."""
     total = 0
     for message in messages or []:
         for part in getattr(message, "parts", []) or []:
@@ -20,6 +28,8 @@ def _context_char_count(messages: list[ModelMessage] | None) -> int:
 
 
 class Orchestrator:
+    """Drive a FIFO task queue through one sequential agent turn at a time."""
+
     def __init__(
         self,
         max_depth: int = 3,
@@ -30,17 +40,14 @@ class Orchestrator:
         export_analytics: bool = True,
         **kwargs: object,
     ) -> None:
-        """Task orchestrator.
+        """Create an empty orchestrator.
 
-        max_depth: maximum delegation depth for tasks.
-        max_events: maximum number of turns allowed in one orchestration
-            run. Set to None for no limit.
-        recorder: optional shared `AnalyticsRecorder`. Analytics is
-            observational and never changes queue/task semantics.
+        `max_depth` limits delegation depth, `max_turns` limits orchestration
+        steps and `recorder` optionally collects observational analytics.
         """
         self.tasks: dict[int, Task] = {}
         self.queue: list[TaskExecutionEvent] = []
-        self.max_depth: int = max_depth  # Avoid infinite delegation
+        self.max_depth: int = max_depth  # Prevent unbounded delegation chains
         self.max_events: int | None = max_turns
         self._next_task_id: int = 0
         self.root_task_id: int | None = None
@@ -73,8 +80,7 @@ class Orchestrator:
         """Run the orchestration loop to solve tasks."""
         analytics = self.recorder
         if analytics is None:
-            # Be forgiving when agents received the recorder but the
-            # orchestrator did not: adopt the shared recorder explicitly.
+            # Adopt a recorder that an agent already shares
             analytics = next(
                 (
                     getattr(agent, "analytics_recorder", None)
@@ -105,8 +111,7 @@ class Orchestrator:
                             },
                         )
                     run_started = True
-                    # Include agents that were built before this orchestrator
-                    # received its recorder, so summaries contain every agent.
+                    # Register agents built before this orchestrator got its recorder
                     for agent in Registry.registry:
                         _ = analytics.register_agent(
                             agent.id, agent.role, agent.team, agent.description
@@ -118,6 +123,7 @@ class Orchestrator:
                     logger.exception("Failed to initialise run analytics")
 
             self._run_active = True
+            # FIFO execution keeps task handoffs deterministic
             while self.queue and (
                 self.max_events is None or steps < self.max_events
             ):
@@ -196,7 +202,8 @@ class Orchestrator:
         assignee_id: str,
         description: str,
     ) -> Task:
-        # Set task depth and ensure it doesn't cross the threshold
+        """Create a task and enqueue its first turn when it has a parent."""
+        # Reject delegation before it exceeds the configured depth
         depth = 0 if parent_id is None else self.tasks[parent_id].depth + 1
         if depth >= self.max_depth:
             logger.warning(
@@ -231,7 +238,7 @@ class Orchestrator:
         self.tasks[task.id] = task
 
         if task.parent_id is not None:
-            # Root task is already enqueued in `init()`, so don't schedule it twice
+            # The root task is enqueued separately by `init`
             self.queue.append(TaskExecutionEvent(task_id=task.id, reason=TaskExecutionReason.NEW_TASK))
 
         analytics = self.recorder
@@ -245,16 +252,15 @@ class Orchestrator:
         return task
 
     def task_context(self, agent: Algonaut, task: Task) -> list[ModelMessage]:
-        """Create the context needed for the task from the conversation from which it originated."""
+        """Convert the task's originating thread into model message history."""
         if task.thread_id is None:
-            # No history to load
             return []
         thread = agent.inbox.get_thread(task.thread_id)
         model_messages: list[ModelMessage] = [msg.to_model_message(agent) for msg in thread]
         return model_messages
 
     def _generate_turn_prompt(self, task: Task, reason: TaskExecutionReason) -> str:
-        """Generate the prompt with which the turn starts, based on the reason for the task."""
+        """Build the prompt that explains why this task is running now."""
         if reason == TaskExecutionReason.NEW_TASK:
             return (
                 f"You have been assigned task #{task.id}.\n\n"
@@ -273,6 +279,7 @@ class Orchestrator:
         return "A subtask you delegated failed. Inspect your inbox and decide how to recover."
 
     def _turn_has_tool(self, turn_id: int | None, tool_name: str) -> bool:
+        """Return whether a tool was called during one analytics turn."""
         analytics = self.recorder
         if analytics is None or turn_id is None:
             return False
@@ -284,7 +291,7 @@ class Orchestrator:
         return False
 
     def _run_agent_turn(self, event: TaskExecutionEvent) -> None:
-        """Run one agent turn in which a concrete task gets digested."""
+        """Execute one task event and apply the resulting task state."""
         task: Task = self.tasks[event.task_id]
         task_status_before = task.status.value
         task.status = TaskStatus.IN_PROGRESS
@@ -295,11 +302,11 @@ class Orchestrator:
             agent.analytics_recorder = analytics
             agent.recorder = analytics
 
-        # Attach necessary objects and references for this turn
+        # Task tools need a live orchestrator and task ID during this turn
         agent.orchestrator = self
         agent.current_task_id = task.id
 
-        # Call agent using built prompt and history
+        # Seed the turn with the thread that produced the task
         history: list[ModelMessage] = self.task_context(agent, task)
         prompt: str = self._generate_turn_prompt(task, event.reason)
         turn_id: int | None = None
@@ -353,7 +360,7 @@ class Orchestrator:
                         logger.exception("Failed to record request-limit analytics")
                 if task.status != TaskStatus.DONE:
                     raise
-                # Task status could have been set to completed in the very last tool call before the usage limit
+                # Accept a limit hit if the task completed in the final tool call
                 logger.warning(
                     "Request limit reached *after* task #%s was completed -> accepting result",
                     task.id,
@@ -376,6 +383,7 @@ class Orchestrator:
                             logger.exception("Failed to record agent-error analytics")
                 raise
 
+            # A model response without `complete_task` does not finish a task
             if result is None and task.status != TaskStatus.DONE:
                 task.status = TaskStatus.FAILED
                 task.result = "agent returned no response"
@@ -397,7 +405,7 @@ class Orchestrator:
                         analytics.record_task_finished(task, parent_notified=True)
                     except Exception:
                         logger.exception("Failed to record task-finished analytics")
-                # Notify parent using new task that this one has finished
+                # Queue a parent turn so it can read and act on the child result
                 self.queue.append(
                     TaskExecutionEvent(task_id=task.parent_id, reason=reason)
                 )
@@ -424,7 +432,7 @@ class Orchestrator:
             else:
                 outcome = "incomplete"
         finally:
-            # No task-related tool calls should work outside of a turn
+            # Task-related tools must not work after the turn ends
             agent.orchestrator = None
             agent.current_task_id = None
             if analytics is not None and analytics.enabled:

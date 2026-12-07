@@ -1,5 +1,9 @@
 """Atomic CSV export for analytics tables.
 
+`CsvExporter` projects the recorder through `AnalyticsAggregator`, writes each
+table to a temporary sibling file and atomically renames it into place. Readers
+therefore see either the previous complete table or the new complete table.
+
 This file was written by AI and corrected by a human.
 """
 
@@ -36,6 +40,7 @@ def sanitize_filename_component(value: str) -> str:
 
 
 def _unique_agent_filenames(agent_ids: Iterable[str]) -> dict[str, str]:
+    """Create collision-free filenames for per-agent projections."""
     result: dict[str, str] = {}
     used: set[str] = set()
     for agent_id in agent_ids:
@@ -68,8 +73,7 @@ def _csv_value(value: object) -> str:
             return str(int(value))
         return f"{value:.3f}".rstrip("0").rstrip(".")
     text = str(value)
-    # Mitigate spreadsheet formula injection for human-readable text. JSON
-    # objects and arrays begin with '{'/'[', so structured fields are unaffected.
+    # Escape formula-like text while leaving structured JSON values unchanged
     if text.startswith(("=", "+", "-", "@")):
         return "'" + text
     return text
@@ -79,7 +83,7 @@ class CsvExporter:
     """Write all analytics tables to a directory.
 
     If `output_dir` is given to the constructor it is treated as the exact
-    run directory. If it is omitted, :meth:`export` derives a unique run
+    run directory. If it is omitted, `export` derives a unique run
     directory below the recorder's configured analytics base directory.
     """
 
@@ -92,6 +96,7 @@ class CsvExporter:
         aggregator: AnalyticsAggregator | None = None,
         source: RecorderLike | AnalyticsAggregator | None = None,
     ) -> None:
+        """Configure the exporter with an optional fixed output directory."""
         self.output_dir: Path | None = (
             None if output_dir is None else Path(output_dir).expanduser()
         )
@@ -103,6 +108,7 @@ class CsvExporter:
         self.last_files: list[Path] = []
 
     def _run_directory(self, recorder: RecorderLike | None) -> Path:
+        """Derive a timestamped directory name for one run."""
         # Run timestamp in local time
         timestamp = datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
         if recorder is not None:
@@ -136,7 +142,9 @@ class CsvExporter:
     def _write_table_atomic(
         self, path: Path, rows: Iterable[Mapping[str, object]], columns: list[str]
     ) -> None:
+        """Write a complete CSV through a temporary file and atomic rename."""
         path.parent.mkdir(parents=True, exist_ok=True)
+        # Write to a sibling temp file so readers never see a partial table
         file_descriptor, temp_name = tempfile.mkstemp(
             prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent)
         )
@@ -174,8 +182,9 @@ class CsvExporter:
         destination: str | Path | None = None,
         output_directory: str | Path | None = None,
     ) -> Path:
-        """Export a recorder/aggregator and return the directory written."""
+        """Export a recorder, aggregator or table mapping and return its directory."""
 
+        # Accept several historical keyword names for the destination
         output_dir = output_dir or run_dir or destination or output_directory
         source = source if source is not None else self.source
         if source is None:
@@ -199,8 +208,7 @@ class CsvExporter:
         )
         if destination is None:
             destination = self._run_directory(recorder)
-        # If a recorder already exported to this directory once, repeated
-        # exports overwrite deterministically rather than nesting a new run.
+        # Repeated exports to one explicit directory overwrite deterministically
         destination.mkdir(parents=True, exist_ok=True)
 
         tables: dict[str, Iterable[Mapping[str, object]]]
@@ -208,6 +216,7 @@ class CsvExporter:
             tables = {name: list(rows) for name, rows in tables_override.items()}
         else:
             tables = {name: list(rows) for name, rows in aggregator.tables().items()}
+        # Per-agent files are convenience projections over the canonical tables
         tables.update(self._agent_tables(aggregator))
 
         self.last_files = []
@@ -222,17 +231,14 @@ class CsvExporter:
             else:
                 columns = TABLE_FILES.get(filename)
                 if columns is None:
-                    # A dynamic table was supplied; derive stable columns from
-                    # the first row, or write an empty header-less file only as
-                    # a last resort.
+                    # Derive dynamic table columns from the first available row
                     first = next(iter(rows), None)
                     columns = list(first.keys()) if first is not None else []
             path = destination / relative
             self._write_table_atomic(path, rows, columns)
             self.last_files.append(path)
 
-        # Guarantee every documented canonical file exists, even if a caller
-        # accidentally supplied a partial mapping.
+        # Ensure every canonical file exists even for a partial table mapping
         for filename, columns in TABLE_FILES.items():
             path = destination / filename
             if not path.exists():
@@ -251,6 +257,7 @@ class CsvExporter:
             | Mapping[str, Iterable[Mapping[str, object]]]
         ),
     ) -> Path:
+        """Export a source to a fixed directory."""
         return self.export(source, output_dir=output_dir)
 
 

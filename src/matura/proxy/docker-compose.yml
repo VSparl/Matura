@@ -8,8 +8,8 @@ services:
       - ./data/config.yaml:/app/config.yaml
     command:
       - "--config=/app/config.yaml"
-    # ports:  # Uncomment if you aren't using a reverse proxy
-    #   - "4000:4000"
+    ports:
+      - "4000:4000"
     environment:
       DATABASE_URL: "postgresql://llmproxy:dbpassword9090@db:5432/litellm"
       STORE_MODEL_IN_DB: "False"  # Set to `True` to allow adding models via UI
@@ -27,14 +27,6 @@ services:
       start_period: 40s  # Wait 40 seconds after container start before beginning health checks
     networks:
       - litellm
-      - proxy  # Remove if you aren't using a reverse proxy
-    labels:  # Remove if you aren't using a reverse proxy
-      - traefik.enable=true
-      - traefik.docker.network=proxy
-      - traefik.http.routers.litellm-https.tls=true
-      - traefik.http.routers.litellm-https.rule=Host(`litellm.sparleanu.net`) && ${HOME_USE}
-      - traefik.http.routers.litellm-https.entrypoints=websecure
-      - traefik.http.services.litellm-https.loadbalancer.server.port=4000
 
   db:
     image: postgres:16
@@ -44,8 +36,8 @@ services:
       POSTGRES_DB: litellm
       POSTGRES_USER: llmproxy
       POSTGRES_PASSWORD: dbpassword9090
-    # ports:  # Uncomment if you aren't using a reverse proxy
-    #   - "5432:5432"
+    ports:
+      - "5432:5432"
     volumes:
       - ./data/db:/var/lib/postgresql/data
     healthcheck:
@@ -58,6 +50,3 @@ services:
 
 networks:
   litellm:
-
-  proxy:  # Remove if you aren't using a reverse proxy
-    external: true

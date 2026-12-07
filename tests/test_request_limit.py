@@ -3,7 +3,7 @@
 `complete_task` is an output tool so that a completion on the last allowed
 model request ends the run immediately. If it were a regular function tool,
 pydantic-ai would request another model turn to consume the tool result and
-raise ``UsageLimitExceeded`` even though the task was already done.
+raise `UsageLimitExceeded` even though the task was already done.
 
 This file was written by AI.
 """
@@ -45,7 +45,7 @@ class RequestLimitCompletionTests(unittest.TestCase):
         orchestrator.init(self.agent.id, "finish this task")
 
         # The test model calls the output tool immediately instead of first
-        # exercising every regular function tool.
+        # exercising every regular function tool
         test_model = TestModel(
             call_tools=[], custom_output_args={"summary": "finished"}
         )
@@ -65,7 +65,7 @@ class RequestLimitCompletionTests(unittest.TestCase):
 
         def complete_then_exceed_limit(_prompt: str, **_kwargs: object) -> object:
             # Simulate an agent integration that completes the task in its last
-            # request, but then attempts one more request before returning.
+            # request, but then attempts one more request before returning
             _ = self.agent.complete_task("finished despite late limit")
             raise UsageLimitExceeded(
                 "The next request would exceed the request_limit of 1"

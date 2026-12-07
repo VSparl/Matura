@@ -1,8 +1,8 @@
 """First-class analytics for Algonaut workflow runs.
 
 The public entry points are intentionally small: create an
-:class:`AnalyticsRecorder`, pass it to agents/orchestrators, then call
-:meth:`AnalyticsRecorder.export` (or use :class:`CsvExporter` directly).
+`AnalyticsRecorder`, pass it to agents/orchestrators, then call
+`AnalyticsRecorder.export` (or use `CsvExporter` directly).
 
 This file was written by AI and verified by a human.
 """

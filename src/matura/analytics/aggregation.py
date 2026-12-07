@@ -195,7 +195,7 @@ def _default_context_row() -> AnalyticsRow:
 
 
 class AnalyticsAggregator:
-    """Build all documented CSV tables from one recorder/event stream."""
+    """Build every documented CSV table from one recorder or event stream."""
 
     def __init__(
         self,
@@ -204,6 +204,7 @@ class AnalyticsAggregator:
         events: Iterable[AnalyticsEvent] | None = None,
         recorder: RecorderLike | None = None,
     ) -> None:
+        """Accept either a recorder, an event iterable, or an explicit event list."""
         if recorder is not None:
             self.recorder: RecorderLike | None = recorder
             self.events: list[AnalyticsEvent] = recorder.events
@@ -221,12 +222,15 @@ class AnalyticsAggregator:
 
     @classmethod
     def from_events(cls, events: Iterable[AnalyticsEvent]) -> AnalyticsAggregator:
+        """Build an aggregator directly from canonical events."""
         return cls(events)
 
     # ------------------------------------------------------------------
     # Raw table projections
     # ------------------------------------------------------------------
     def request_rows(self) -> list[AnalyticsRow]:
+        """Merge request start and finish events into one row per request."""
+        # Start and finish events share a request ID, so later events enrich the row
         rows: dict[str, AnalyticsRow] = {}
         order: list[str] = []
         for event in self.events:
@@ -300,6 +304,8 @@ class AnalyticsAggregator:
         return result
 
     def tool_call_rows(self) -> list[AnalyticsRow]:
+        """Merge tool start and finish events into one row per attempt."""
+        # A start event creates the attempt; a finish event adds its outcome
         rows: dict[str, AnalyticsRow] = {}
         order: list[str] = []
         for event in self.events:
@@ -378,6 +384,7 @@ class AnalyticsAggregator:
         return result
 
     def guardrail_rows(self) -> list[AnalyticsRow]:
+        """Project guardrail events into the stable guardrail schema."""
         result: list[AnalyticsRow] = []
         for event in self.events:
             if event.event_type != EventType.GUARDRAIL.value:
@@ -412,6 +419,8 @@ class AnalyticsAggregator:
         return result
 
     def turn_rows(self) -> list[AnalyticsRow]:
+        """Merge turn lifecycle events and attach per-turn activity totals."""
+        # Turn events are later enriched with nested request, tool and context rows
         rows: dict[int, AnalyticsRow] = {}
         order: list[int] = []
         for event in self.events:
@@ -542,6 +551,8 @@ class AnalyticsAggregator:
         return result
 
     def task_rows(self) -> list[AnalyticsRow]:
+        """Project the task tree and enrich it from turns, requests and tools."""
+        # Created events define tree membership; finished events close each row
         rows: dict[int, AnalyticsRow] = {}
         order: list[int] = []
         created_events: dict[int, AnalyticsEvent] = {}
@@ -578,7 +589,7 @@ class AnalyticsAggregator:
                     event.payload.get("status", row.get("status") or "")
                 )
                 row["result_length"] = _int(event.payload.get("result_length"))
-        # Enrich tasks with turn, request, tool and guardrail data.
+        # Enrich tasks with turn, request, tool and guardrail data
         turns_by_task: dict[int, list[AnalyticsRow]] = defaultdict(list)
         for row in self.turn_rows():
             if row.get("task_id") is not None:
@@ -668,7 +679,7 @@ class AnalyticsAggregator:
         return result
 
     def _task_status(self, task_id: int) -> str:
-        """Resolve a task status directly from events (avoids recursive row building)."""
+        """Resolve a task status without recursively building task rows."""
 
         status = ""
         for event in self.events:
@@ -681,6 +692,7 @@ class AnalyticsAggregator:
         return status
 
     def message_rows(self) -> list[AnalyticsRow]:
+        """Project recorded mail messages into CSV rows."""
         result: list[AnalyticsRow] = []
         for event in self.events:
             if event.event_type != EventType.MESSAGE_SENT.value:
@@ -719,6 +731,8 @@ class AnalyticsAggregator:
         return result
 
     def thread_rows(self) -> list[AnalyticsRow]:
+        """Aggregate message events into one row per conversation thread."""
+        # Collect thread metadata first, then fold in each message event
         by_thread: dict[int, AnalyticsRow] = {}
         order: list[int] = []
         for event in self.events:
@@ -774,7 +788,7 @@ class AnalyticsAggregator:
                 )
                 linked = set(_json_list(row.get("linked_task_ids")))
                 linked.update(_json_list(payload.get("linked_task_ids")))
-                # Fall back to the subject when content capture is enabled.
+                # Fall back to the subject when content capture is enabled
                 subject = str(payload.get("subject") or "")
                 if subject.startswith("Task #"):
                     try:
@@ -793,6 +807,8 @@ class AnalyticsAggregator:
         return [by_thread[thread_id] for thread_id in order]
 
     def context_rows(self) -> list[AnalyticsRow]:
+        """Project context load and unload events into CSV rows."""
+        # Context operations are already complete events, so each becomes one row
         result: list[AnalyticsRow] = []
         for event in self.events:
             if event.event_type != EventType.CONTEXT.value:
@@ -836,6 +852,7 @@ class AnalyticsAggregator:
     # Summary projections
     # ------------------------------------------------------------------
     def _guardrail_counts(self, rows: Iterable[AnalyticsRow]) -> dict[str, int]:
+        """Count guardrail events by their stable machine-readable type."""
         counts = {guardrail_type: 0 for guardrail_type in GUARDRAIL_TYPES}
         for row in rows:
             guardrail_type = str(row.get("guardrail_type") or "")
@@ -843,6 +860,7 @@ class AnalyticsAggregator:
         return counts
 
     def _agent_ids(self) -> list[str]:
+        """Return every agent ID found in agents, events and messages."""
         ids: set[str] = set()
         if self.recorder is not None:
             ids.update(self.recorder.agents)
@@ -859,6 +877,7 @@ class AnalyticsAggregator:
         return sorted(ids)
 
     def _identity_for_agent(self, agent_id: str) -> tuple[str, str]:
+        """Resolve an agent's role and team, falling back to the ID split."""
         if self.recorder is not None:
             agent = self.recorder.agents.get(agent_id)
             if agent is not None and (agent.role or agent.team):
@@ -875,6 +894,7 @@ class AnalyticsAggregator:
         return "", ""
 
     def agent_summary(self) -> list[AnalyticsRow]:
+        """Build per-agent activity, usage and communication summaries."""
         requests = self.request_rows()
         tools = self.tool_call_rows()
         guardrails = self.guardrail_rows()
@@ -1032,6 +1052,7 @@ class AnalyticsAggregator:
         return result
 
     def team_summary(self) -> list[AnalyticsRow]:
+        """Aggregate agent summaries by team."""
         agents = self.agent_summary()
         by_team: dict[str, list[AnalyticsRow]] = defaultdict(list)
         for row in agents:
@@ -1109,7 +1130,7 @@ class AnalyticsAggregator:
             row["cross_team_ratio"] = _rate(
                 _int(row.get("cross_team_messages")), len(team_messages)
             )
-            # Per-type counters are useful in team/model views as well.
+            # Per-type counters are useful in team/model views as well
             guardrail_counts = self._guardrail_counts(
                 [
                     item
@@ -1123,14 +1144,14 @@ class AnalyticsAggregator:
         return result
 
     def model_summary(self) -> list[AnalyticsRow]:
+        """Aggregate request and tool activity by model alias."""
         requests = self.request_rows()
         tools = self.tool_call_rows()
         guardrails = self.guardrail_rows()
         by_model: dict[str, list[AnalyticsRow]] = defaultdict(list)
         for row in requests:
             by_model[str(row.get("model_name") or "")].append(row)
-        # A model may only appear in model-attempt events (for example, failed
-        # escalation attempts that never reached a request hook).
+        # Some failed escalation attempts appear only in model-attempt events
         for event in self.events:
             if event.event_type == EventType.MODEL_ATTEMPT.value:
                 model_name = str(event.payload.get("model_name") or "")
@@ -1140,8 +1161,7 @@ class AnalyticsAggregator:
             model_tools = [
                 row for row in tools if str(row.get("model_name") or "") == model_name
             ]
-            # Requests don't carry tool IDs, so tool association falls back to
-            # model_name when available; otherwise the row remains global.
+            # Associate tools by model name when no request tool ID is available
             model_guardrails = [
                 row
                 for row in guardrails
@@ -1194,6 +1214,7 @@ class AnalyticsAggregator:
         return result
 
     def run_summary(self) -> list[AnalyticsRow]:
+        """Build the single-row run-level summary."""
         requests = self.request_rows()
         tools = self.tool_call_rows()
         guardrails = self.guardrail_rows()
@@ -1239,8 +1260,7 @@ class AnalyticsAggregator:
             for event in self.events
             if event.event_type == EventType.MODEL_ATTEMPT.value
         )
-        # The RunUsage request counter is authoritative; when no attempt events
-        # exist, request rows are the best available source.
+        # Prefer the authoritative RunUsage request counter over request rows
         if authoritative_requests == 0:
             authoritative_requests = len(requests)
         row = {
@@ -1323,6 +1343,7 @@ class AnalyticsAggregator:
         return [row]
 
     def manifest(self) -> list[AnalyticsRow]:
+        """Describe the schema, environment and configuration of one export."""
         import platform
         import subprocess
         from pathlib import Path
@@ -1369,6 +1390,7 @@ class AnalyticsAggregator:
         return [row]
 
     def table_names(self) -> list[str]:
+        """Return the canonical output filenames."""
         return [
             "manifest.csv",
             "events.csv",
@@ -1414,10 +1436,12 @@ class AnalyticsAggregator:
         }
 
     def run_summary_row(self) -> AnalyticsRow:
+        """Return the run summary row or an empty mapping."""
         rows = self.run_summary()
         return rows[0] if rows else {}
 
     def agent_summary_by_id(self) -> dict[str, AnalyticsRow]:
+        """Index agent summary rows by agent ID."""
         return {str(row.get("agent_id") or ""): row for row in self.agent_summary()}
 
 

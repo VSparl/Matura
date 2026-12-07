@@ -64,7 +64,7 @@ State the defaults you assumed (theme, name, language) so the user can veto them
 - Be honest about scope — if the idea is too big, suggest trimming, not more process.
 - Never prescribe HOW. If you catch yourself writing a data model or algorithm, stop — that's the team's call.
 - Keep it short. A goal-oriented brief is compact; length is a sign you've drifted into implementation.
-- When writing the brief, otuput it in a format the user can easily copy. This
+- When writing the brief, output it in a format the user can easily copy. This
   may constitute a file write or a "note" or similar systems provided by your
   environment. If you're directly responding to the user's requests, wrap the
   brief document contents in a markdown code block.
