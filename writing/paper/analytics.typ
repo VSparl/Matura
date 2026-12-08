@@ -165,7 +165,7 @@ rest is human-made.
       Marroni-Preisindex page.
 
       #figure(
-        image("attachments/Marroni.svg"),
+        image("attachments/Marroni.png"),
         caption: [Landing page of the `Marroni-Preisindex` project.],
       )<marroni-page>
     ],
